@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <map>
 #include <span>
 #include <string>
 #include <string_view>
@@ -60,13 +61,14 @@ public:
     void startGame();
     void stopGame();
 
-    ~Editor() override = default;
+    ~Editor() override;
 
 private:
     void setPrimaryInputContext(GE::InputContext&);
     void processDropedFiles();
     void renderImgui();
     void syncEditedScene();
+    void insertScene(std::string_view, std::optional<GE::EntityID> parent = std::nullopt);
 
     std::unique_ptr<void, std::function<void(void*)>> m_imguiGuard;
 
@@ -82,7 +84,7 @@ private:
 
     std::vector<std::pair<std::string, GE::VInput>> m_gameInputs;
 
-    std::vector<GE::Scene::Descriptor> m_sceneDescriptors;
+    std::vector<GE::Scene> m_scenes;
     std::string m_startSceneName;
 
     EditorCamera m_editorCamera;
@@ -90,6 +92,7 @@ private:
     std::optional<GE::Entity> m_selectedEntity;
 
     std::optional<GE::Game> m_game;
+    std::map<GE::AssetID, std::vector<GE::AssetLease>> m_debugAssetLeases;
 
     std::pair<uint32_t, uint32_t> m_viewportSize = {0, 0};
     std::optional<std::pair<uint32_t, uint32_t>> m_viewportReadbackRequest;

@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <optional>
+#include <map>
 #include <string>
 #include <string_view>
 #include <array>
@@ -91,7 +92,7 @@ struct EditableProjectProperties
 
 bool renderPropertiesWindow(EditableProjectProperties&);
 
-void renderAssetManagerDebugWindow(GE::AssetManager&);
+void renderAssetManagerDebugWindow(GE::AssetManager&, std::map<GE::AssetID, std::vector<GE::AssetLease>>&);
 
 using MenuItem = std::pair<std::string_view, std::function<void()>>;
 
@@ -135,7 +136,13 @@ void menuFromPath(MenuItemRange auto&& items, int offset = 0)
     }
 }
 
-void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selectedEntity, GE::AssetManager& assetManager);
+struct SceneDrop
+{
+    std::string name;
+    std::optional<GE::EntityID> parent;
+};
+
+std::optional<SceneDrop> renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selectedEntity, GE::AssetManager& assetManager);
 
 template<typename T>
 void tileGrid(const std::ranges::range auto& items, const std::function<void(const T&)>& fn) requires std::same_as<std::ranges::range_value_t<std::remove_cvref_t<decltype(items)>>, T>

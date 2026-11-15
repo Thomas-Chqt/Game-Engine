@@ -15,7 +15,6 @@
 #include "Game-Engine/Mesh.hpp"
 
 #include <Graphics/Device.hpp>
-#include <mutex>
 
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -37,7 +36,6 @@
 #include <tracy/TracyC.h>
 
 #include <format>
-#include <map>
 #include <memory>
 #include <ranges>
 #include <string_view>
@@ -91,29 +89,6 @@ constexpr auto cubeIndices = std::to_array<uint32_t>({
     22, 21, 20, 23, 22, 20
 });
 
-std::shared_ptr<Material> defaultMaterial()
-{
-    static std::weak_ptr<Material> weakMaterial;
-    static std::mutex mutex;
-    std::scoped_lock lock(mutex);
-
-    std::shared_ptr<Material> material = weakMaterial.lock();
-    if (material == nullptr) {
-        material = std::make_shared<Material>(Material{
-            .baseColor = glm::vec4(1.0f),
-            .baseColorTexture = BUILT_IN_WHITE_TEXTURE_ID,
-            .metallic = 0.0f,
-            .roughness = 1.0f,
-            .metallicRoughnessTexture = BUILT_IN_WHITE_TEXTURE_ID,
-            .normalTexture = BUILT_IN_NORMAL_TEXTURE_ID,
-            .normalScale = 1.0f,
-            .emissiveColor = glm::vec3(0.0f),
-            .emissiveTexture = BUILT_IN_WHITE_TEXTURE_ID
-        });
-        weakMaterial = material;
-    }
-    return material;
-}
 
 }
 
@@ -129,12 +104,12 @@ AssetLoader<Mesh>::AssetLoader(gfx::Device* device, AssetManager* assetManager, 
 {
 }
 
-std::shared_ptr<Mesh> AssetLoader<Mesh>::load(gfx::CommandBuffer& commandBuffer) const
+std::shared_ptr<Mesh> AssetLoader<Mesh>::load(gfx::CommandBuffer& commandBuffer, std::span<const AssetHandle> dependencies) const
 {
-    return std::visit([&](const auto& source) { return load(source, commandBuffer); }, m_source);
+    return std::visit([&](const auto& source) { return load(source, commandBuffer, dependencies); }, m_source);
 }
 
-std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const AssetLocation<Mesh>& location, gfx::CommandBuffer& commandBuffer) const
+std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const AssetLocation<Mesh>& location, gfx::CommandBuffer& commandBuffer, std::span<const AssetHandle> dependencies) const
 {
     ZoneScopedN(std::source_location::current().function_name());
 
@@ -147,59 +122,6 @@ std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const AssetLocation<Mesh>& locatio
     const gltf::Mesh& gltfMesh = asset.meshes.at(location.index);
 
     auto mesh = std::make_shared<Mesh>();
-    std::map<std::size_t, std::shared_ptr<Material>> materialCache;
-
-    auto getMaterial = [&](std::size_t materialIndex) -> std::shared_ptr<Material> {
-        auto [it, inserted] = materialCache.try_emplace(materialIndex);
-        if (inserted) {
-            const gltf::Material& gltfMaterial = asset.materials.at(materialIndex);
-            AssetID baseColorTexture = BUILT_IN_WHITE_TEXTURE_ID;
-            if (gltfMaterial.pbrData.baseColorTexture.has_value()) {
-                const AssetLocation<gfx::Texture> baseColorTextureLocation{
-                    .containerPath = location.containerPath,
-                    .index = gltfMaterial.pbrData.baseColorTexture->textureIndex
-                };
-                baseColorTexture = m_assetManager->assetId(VAssetLocation(baseColorTextureLocation));
-            }
-
-            AssetID emissiveTexture = BUILT_IN_WHITE_TEXTURE_ID;
-            if (gltfMaterial.emissiveTexture.has_value()) {
-                const AssetLocation<gfx::Texture> emissiveTextureLocation{
-                    .containerPath = location.containerPath,
-                    .index = gltfMaterial.emissiveTexture->textureIndex
-                };
-                emissiveTexture = m_assetManager->assetId(VAssetLocation(emissiveTextureLocation));
-            }
-
-            auto linearTexture = [&](const auto& textureInfo, AssetID fallback) {
-                if (!textureInfo.has_value())
-                    return fallback;
-                return m_assetManager->assetId(VAssetLocation(AssetLocation<gfx::Texture>{
-                    .containerPath = location.containerPath,
-                    .index = textureInfo->textureIndex,
-                    .pixelFormat = gfx::PixelFormat::RGBA8_unorm
-                }));
-            };
-
-            it->second = std::make_shared<Material>(Material{
-                .baseColor = glm::vec4(
-                    glm::make_vec3(gltfMaterial.pbrData.baseColorFactor.data()),
-                    gltfMaterial.alphaMode == gltf::AlphaMode::Opaque
-                        ? 1.0f
-                        : gltfMaterial.pbrData.baseColorFactor.w()),
-                .baseColorTexture = baseColorTexture,
-                .metallic = gltfMaterial.pbrData.metallicFactor,
-                .roughness = gltfMaterial.pbrData.roughnessFactor,
-                .metallicRoughnessTexture = linearTexture(gltfMaterial.pbrData.metallicRoughnessTexture, BUILT_IN_WHITE_TEXTURE_ID),
-                .normalTexture = linearTexture(gltfMaterial.normalTexture, BUILT_IN_NORMAL_TEXTURE_ID),
-                .normalScale = gltfMaterial.normalTexture.has_value() ? gltfMaterial.normalTexture->scale : 1.0f,
-                .emissiveColor = glm::make_vec3(gltfMaterial.emissiveFactor.data()),
-                .emissiveTexture = emissiveTexture
-            });
-        }
-        return it->second;
-    };
-
     auto blitPassDescriptor = m_device->newBlitPassDescriptor();
     commandBuffer.beginBlitPass(*blitPassDescriptor);
     for (uint32_t i = 0; const gltf::Primitive& primitive : gltfMesh.primitives)
@@ -237,7 +159,9 @@ std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const AssetLocation<Mesh>& locatio
             .indexBuffer = this->newDeviceLocalBuffer(*m_device, commandBuffer, gfx::BufferUsage::indexBuffer, std::views::iota(std::size_t(0), indicesAccessor->count) | std::views::transform([&](std::size_t i) -> uint32_t {
                 return gltf::getAccessorElement<uint32_t>(asset, *indicesAccessor, i);
             })),
-            .material = primitive.materialIndex.has_value() ? getMaterial(*primitive.materialIndex) : defaultMaterial(),
+            .material = assetDependency(dependencies, primitive.materialIndex
+                ? m_assetManager->assetId(VAssetLocation(AssetLocation<Material>{location.containerPath, *primitive.materialIndex}))
+                : m_assetManager->defaultMaterial()),
         });
     }
     commandBuffer.endBlitPass();
@@ -245,7 +169,7 @@ std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const AssetLocation<Mesh>& locatio
     return mesh;
 }
 
-std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const BuiltInMesh& builtInMesh, gfx::CommandBuffer& commandBuffer) const
+std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const BuiltInMesh& builtInMesh, gfx::CommandBuffer& commandBuffer, std::span<const AssetHandle> dependencies) const
 {
     ZoneScopedN(std::source_location::current().function_name());
 
@@ -259,7 +183,7 @@ std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const BuiltInMesh& builtInMesh, gf
                 .name = "built_in_cube_submesh",
                 .vertexBuffer = newDeviceLocalBuffer(*m_device, commandBuffer, gfx::BufferUsage::vertexBuffer, cubeVertices),
                 .indexBuffer = newDeviceLocalBuffer(*m_device, commandBuffer, gfx::BufferUsage::indexBuffer, cubeIndices),
-                .material = defaultMaterial()
+                .material = assetDependency(dependencies, m_assetManager->defaultMaterial())
             }}
         });
         commandBuffer.endBlitPass();

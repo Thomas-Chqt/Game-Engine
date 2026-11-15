@@ -137,8 +137,7 @@ void importDroppedGltf(const std::filesystem::path& path, GE::AssetManager& asse
                 .index = *node.meshIndex
             };
             const GE::AssetID meshAssetId = assetManager.assetId(GE::VAssetLocation(meshLocation));
-            entity.emplace<GE::MeshComponent>(meshAssetId);
-            assetManager.loadAsset(meshAssetId);
+            entity.emplace<GE::MeshComponent>(GE::AssetHandle{meshAssetId, assetManager.load(meshAssetId)});
         }
 
         for (std::size_t childNodeIndex : node.children)
@@ -336,31 +335,45 @@ void Editor::renderImgui()
     if (ImGui::Begin("Scene graph"))
     {
         assert(m_editedScene.has_value());
-        renderSceneGraph(*m_editedScene, m_selectedEntity, assetManager());
+        ImGui::BeginDisabled(m_game.has_value());
+        if (auto drop = renderSceneGraph(*m_editedScene, m_selectedEntity, assetManager()))
+            insertScene(drop->name, drop->parent);
+        ImGui::EndDisabled();
     }
     ImGui::End();
 
     if (ImGui::Begin("Scenes"))
     {
         ZoneScopedN("ImGuiWindow(\"Scenes\")");
-        tileGrid(m_sceneDescriptors, std::function([](const GE::Scene::Descriptor& scene){
+        ImGui::BeginDisabled(m_game.has_value());
+        tileGrid(m_scenes, std::function([&](const GE::Scene& scene){
             ImGui::BeginGroup();
             {
-                ImGui::Button(scene.name.c_str(), ImVec2(TILE_SIZE, TILE_SIZE));
+                ImGui::Button(scene.name().c_str(), ImVec2(TILE_SIZE, TILE_SIZE));
+                if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                    editScene(scene.name());
+                if (ImGui::BeginPopupContextItem()) {
+                    if (ImGui::MenuItem("Use as root"))
+                        editScene(scene.name());
+                    if (ImGui::MenuItem("Use as startup scene", nullptr, m_startSceneName == scene.name()))
+                        m_startSceneName = scene.name();
+                    ImGui::EndPopup();
+                }
                 if (ImGui::BeginDragDropSource())
                 {
-                    ImGui::SetDragDropPayload("scene_dnd", scene.name.c_str(), scene.name.size());
-                    ImGui::TextUnformatted(scene.name.c_str());
+                    ImGui::SetDragDropPayload("scene_dnd", scene.name().c_str(), scene.name().size() + 1);
+                    ImGui::TextUnformatted(scene.name().c_str());
                     ImGui::EndDragDropSource();
                 }
                 ImVec2 textMin = ImGui::GetCursorScreenPos();
                 ImVec2 textSize = {TILE_SIZE, ImGui::GetTextLineHeightWithSpacing()};
                 ImVec4 clipRect(textMin.x, textMin.y, textMin.x + textSize.x, textMin.y + textSize.y);
-                ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), textMin, ImGui::GetColorU32(ImGuiCol_Text), scene.name.c_str(), nullptr, 0.0f, &clipRect);
+                ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), textMin, ImGui::GetColorU32(ImGuiCol_Text), scene.name().c_str(), nullptr, 0.0f, &clipRect);
                 ImGui::Dummy(textSize);
             }
             ImGui::EndGroup();
         }));
+        ImGui::EndDisabled();
     }
     ImGui::End();
 
@@ -412,7 +425,7 @@ void Editor::renderImgui()
         ImGui::SetNextWindowSize(ImVec2(viewport->Size.x * 0.65f, viewport->Size.y * 0.45f), ImGuiCond_FirstUseEver);
 
         if (ImGui::Begin("Asset manager", &assetManagerWindowOpen))
-            renderAssetManagerDebugWindow(assetManager());
+            renderAssetManagerDebugWindow(assetManager(), m_debugAssetLeases);
         ImGui::End();
     }
 
@@ -427,9 +440,9 @@ void Editor::renderImgui()
             GE::forEachType<EditableEntityComponents>([&]<typename ComponentT>
             {
                 if (m_selectedEntity->has<ComponentT>() && collapsingHeaderWithActionButton(EditableEntityComponentTraits<ComponentT>::label, "Remove", EditableEntityComponentTraits<ComponentT>::label, [&]{
-                    if constexpr (std::same_as<ComponentT, GE::MeshComponent>) {
-                        assert(assetManager().isValidAssetId(m_selectedEntity->get<GE::MeshComponent>().id));
-                        assetManager().unloadAsset(m_selectedEntity->get<GE::MeshComponent>().id);
+                    if constexpr (std::same_as<ComponentT, GE::CameraComponent>) {
+                        if (m_editedScene->activeCamera() == m_selectedEntity)
+                            m_editedScene->setActiveCamera(std::nullopt);
                     }
                     m_selectedEntity->remove<ComponentT>();
                 }))
@@ -449,8 +462,10 @@ void Editor::renderImgui()
                     if (m_selectedEntity->has<ComponentT>() == false && ImGui::Selectable(EditableEntityComponentTraits<ComponentT>::label))
                     {
                         m_selectedEntity->emplace<ComponentT>();
-                        if constexpr (std::same_as<ComponentT, GE::MeshComponent>)
-                            assetManager().loadAsset(m_selectedEntity->get<GE::MeshComponent>().id);
+                        if constexpr (std::same_as<ComponentT, GE::MeshComponent>) {
+                            auto& mesh = m_selectedEntity->get<GE::MeshComponent>().mesh;
+                            mesh.lease = assetManager().load(mesh.id);
+                        }
                     }
                 });
 

@@ -16,7 +16,6 @@
 #include "Game-Engine/ScriptLibrary.hpp"
 
 #include <future>
-#include <map>
 #include <string>
 #include <vector>
 
@@ -30,7 +29,7 @@ public:
     {
         AssetManager* assetManager;
         InputContext inputContext;
-        std::vector<Scene::Descriptor> scenes;
+        std::vector<Scene> scenes;
         std::string startSceneName;
         const ScriptLibrary* scriptLibrary;
     };
@@ -44,24 +43,28 @@ public:
 
     auto& inputContext(this auto&& self) { return self.m_inputContext; }
 
-    std::shared_future<void> loadScene(const std::string& name);
-    void unloadScene(const std::string& name);
-
-    auto& activeScene(this auto&& self) { return *self.m_activeScene; }
-    void setActiveScene(const std::string& name);
-
-    bool isSceneLoaded(const std::string& name) const;
+    auto& rootScene(this auto&& self) { return self.m_rootScene; }
+    // Structural scene changes from script callbacks are currently unsupported (UB).
+    void setRootScene(std::string_view name);
+    EntityIDMap insertScene(std::string_view name, std::optional<EntityID> parent = std::nullopt);
+    void update();
 
     ~Game();
 
 private:
     AssetManager* m_assetManager = nullptr;
     InputContext m_inputContext;
-    std::vector<Scene::Descriptor> m_sceneDescriptors;
-    std::map<std::string, Scene> m_loadedScenes;
+    std::vector<Scene> m_scenes;
+    Scene m_rootScene;
     const ScriptLibrary* m_scriptLibrary = nullptr;
+    std::vector<std::shared_future<void>> m_pendingLoads;
+#ifndef NDEBUG
+    bool m_inScriptCallback = false;
+#endif
 
-    Scene* m_activeScene = nullptr;
+    void replaceRoot(std::string_view);
+    void setupScripts();
+    void tearDownScripts();
 
 public:
     Game& operator = (const Game&) = delete;

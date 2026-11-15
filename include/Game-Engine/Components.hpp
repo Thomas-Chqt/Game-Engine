@@ -11,7 +11,7 @@
 #define COMPONENTS_HPP
 
 #include "Game-Engine/Export.hpp"
-#include "Game-Engine/AssetManager.hpp"
+#include "Game-Engine/AssetHandle.hpp"
 #include "Game-Engine/TypeList.hpp"
 #include "Game-Engine/EntityID.hpp"
 #include "Game-Engine/ScriptValues.hpp"
@@ -112,10 +112,7 @@ struct LightComponent
 
 struct MeshComponent
 {
-    AssetID id = 0;
-
-    inline operator AssetID& () { return id; }
-    inline operator const AssetID& () const { return id; }
+    AssetHandle mesh{.id = BUILT_IN_CUBE_ID};
 };
 
 class Script;

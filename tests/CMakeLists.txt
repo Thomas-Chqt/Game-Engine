@@ -23,9 +23,11 @@ target_sources(GE_test PRIVATE ${SRC}
     "${CMAKE_CURRENT_SOURCE_DIR}/../editor/yaml_convert/convert_asset.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/../editor/yaml_convert/convert_components.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/../editor/yaml_convert/convert_vector.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../editor/yaml_convert/convert_project.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../editor/yaml_convert/convert_input.cpp"
 )
 
-target_include_directories(GE_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(GE_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} "${CMAKE_CURRENT_SOURCE_DIR}/../editor")
 target_compile_definitions(GE_test PRIVATE GE_TEST_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources")
 
 FetchContent_Declare(googletest

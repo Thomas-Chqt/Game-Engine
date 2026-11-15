@@ -11,11 +11,13 @@
 #define ASSETMANAGER_HPP
 
 #include "Game-Engine/AssetContainer.hpp"
+#include "Game-Engine/AssetHandle.hpp"
 #include "Game-Engine/AssetLocation.hpp"
 #include "Game-Engine/AssetLoader.hpp"
 #include "Game-Engine/Export.hpp"
 #include "Game-Engine/ManagableAsset.hpp"
 #include "Game-Engine/MeshAssetLoader.hpp" // IWYU pragma: keep
+#include "Game-Engine/MaterialAssetLoader.hpp" // IWYU pragma: keep
 #include "Game-Engine/TextureAssetLoader.hpp" // IWYU pragma: keep
 #include "Game-Engine/ThreadPool.hpp"
 
@@ -52,14 +54,8 @@
 namespace GE
 {
 
-using AssetID = uint64_t;
-
 template<typename T>
 concept AssetIdRange = std::ranges::range<T> && std::convertible_to<std::ranges::range_value_t<T>, AssetID>;
-
-constexpr AssetID BUILT_IN_CUBE_ID = 0;
-constexpr AssetID BUILT_IN_WHITE_TEXTURE_ID = 1;
-constexpr AssetID BUILT_IN_NORMAL_TEXTURE_ID = std::numeric_limits<AssetID>::max() - 1;
 
 class TextureTable;
 
@@ -73,6 +69,11 @@ public:
     AssetManager(gfx::Device*, ThreadPool*);
 
     void importGltf(const std::filesystem::path&);
+    void reset();
+    void refreshDependencies();
+    AssetID defaultMaterial();
+
+    [[nodiscard]] AssetLease load(AssetID);
 
     template<ManagableAsset T>
     AssetID registerAsset(std::string_view name, const std::filesystem::path& containerPath, std::size_t idx = 0);
@@ -107,7 +108,7 @@ public:
     std::set<std::filesystem::path> assetContainerPaths() const;
     AssetID assetId(const VAssetLocation&) const;
     std::string_view assetName(AssetID assetId) const;
-    std::span<const AssetID> assetDependencies(AssetID) const;
+    std::vector<AssetID> assetDependencies(AssetID) const;
     std::optional<VAssetLocation> assetLocation(AssetID) const;
     uint32_t assetLoadCount(AssetID) const;
 
@@ -123,7 +124,7 @@ public:
     std::shared_ptr<AssetContainer> assetContainer(const std::filesystem::path&);
     void attachTextureTable(const std::shared_ptr<TextureTable>&);
 
-    ~AssetManager() = default;
+    ~AssetManager();
 
 private:
     enum class LoadStatus : uint8_t
@@ -135,7 +136,7 @@ private:
     };
 
     template<ManagableAsset T>
-    struct AssetHandle
+    struct AssetRecord
     {
         using AssetType = T;
 
@@ -151,11 +152,16 @@ private:
         std::shared_future<void> voidFuture;
     };
 
-    using AssetHandleTypes = ManagableAssetTypes::wrapped<AssetHandle>;
+    using AssetHandleTypes = ManagableAssetTypes::wrapped<AssetRecord>;
     using VAssetHandle = AssetHandleTypes::into<std::variant>;
 
     void setTexture(AssetID, const std::shared_ptr<gfx::Texture>&);
     void removeTexture(AssetID);
+
+    friend class AssetLease;
+    void retain(AssetID);
+    void registerBuiltIns();
+    void setDependencies(AssetID, const std::vector<AssetID>&);
 
     gfx::Device* m_device = nullptr;
     ThreadPool* m_threadPool = nullptr;
@@ -165,7 +171,8 @@ private:
     std::map<AssetID, VAssetHandle> m_assetHandles;
     std::weak_ptr<TextureTable> m_textureTable;
 
-    mutable std::mutex m_registeredAssetsMutex;
+    mutable std::recursive_mutex m_registeredAssetsMutex;
+    std::optional<AssetID> m_defaultMaterial;
     mutable std::mutex m_assetContainersMutex;
 
 public:
@@ -189,9 +196,9 @@ AssetID AssetManager::registerAsset(std::optional<AssetID> assetId, std::string_
 template<ManagableAsset T>
 AssetID AssetManager::registerAsset(std::optional<AssetID> assetId, std::string_view name, const std::optional<AssetLocation<T>>& location, const AssetIdRange auto& dependentAssets, AssetLoader<T>&& loader)
 {
+    std::scoped_lock lock(m_registeredAssetsMutex);
     std::optional<AssetID> registeredAssetId;
     if (location.has_value()) {
-        std::scoped_lock lock(m_registeredAssetsMutex);
         if (m_registeredAssets.contains(*location))
             registeredAssetId = m_registeredAssets.at(*location);
     }
@@ -211,7 +218,7 @@ AssetID AssetManager::registerAsset(std::optional<AssetID> assetId, std::string_
             newAssetId++;
     }
 
-    [[maybe_unused]] auto [_, inserted] = m_assetHandles.try_emplace(newAssetId, std::in_place_type<AssetHandle<T>>,
+    [[maybe_unused]] auto [_, inserted] = m_assetHandles.try_emplace(newAssetId, std::in_place_type<AssetRecord<T>>,
         std::string(name),
         std::move(location),
         dependentAssets | std::ranges::to<std::vector>(),
@@ -220,7 +227,6 @@ AssetID AssetManager::registerAsset(std::optional<AssetID> assetId, std::string_
     assert(inserted);
 
     if (location.has_value()) {
-        std::scoped_lock lock(m_registeredAssetsMutex);
         m_registeredAssets.try_emplace(*location, newAssetId);
     }
 
@@ -233,21 +239,26 @@ std::shared_future<std::shared_ptr<T>> AssetManager::loadAsset(AssetID assetId)
     assert(isValidAssetId(assetId));
     assert(assetTypeIs<T>(assetId));
 
-    AssetHandle<T>& handle = std::get<AssetHandle<T>>(m_assetHandles.at(assetId));
+    std::scoped_lock lock(m_registeredAssetsMutex);
+    AssetRecord<T>& handle = std::get<AssetRecord<T>>(m_assetHandles.at(assetId));
+    if constexpr (std::same_as<T, Mesh> || std::same_as<T, Material>) {
+        if (handle.location && (handle.dependentAssets.empty() ||
+            (std::same_as<T, Mesh> && !std::ranges::all_of(handle.dependentAssets, [&](AssetID id) { return assetTypeIs<Material>(id); }))))
+            importGltf(handle.location->containerPath);
+        if constexpr (std::same_as<T, Mesh>) {
+            if (!handle.location && handle.dependentAssets.empty())
+                handle.dependentAssets = {defaultMaterial()};
+        }
+    }
 
-#if defined(_MSC_VER)
-    std::shared_future<void> dependentAssetsFuture;
-#else
-    std::future<void> dependentAssetsFuture;
-#endif
-    if (handle.dependentAssets.empty() == false)
-#if defined(_MSC_VER)
-        dependentAssetsFuture = loadAssets(handle.dependentAssets).share();
-#else
-        dependentAssetsFuture = loadAssets(handle.dependentAssets);
-#endif
+    if (handle.loadCount++ > 0)
+        return handle.future;
 
-    handle.loadCount++;
+    std::vector<::GE::AssetHandle> dependencies;
+    dependencies.reserve(handle.dependentAssets.size());
+    for (AssetID id : handle.dependentAssets)
+        dependencies.push_back({id, load(id)});
+
     auto expected = LoadStatus::unloaded;
     if (handle.loadStatus.compare_exchange_strong(expected, LoadStatus::loading))
     {
@@ -262,33 +273,44 @@ std::shared_future<std::shared_ptr<T>> AssetManager::loadAsset(AssetID assetId)
         std::promise<void> promise;
         handle.voidFuture = promise.get_future().share();
 #endif
-        handle.future = m_threadPool->submit([this, assetId, &handle, promise=std::move(promise), dependentAssetsFuture=std::move(dependentAssetsFuture)]() mutable -> std::shared_ptr<T> {
+        handle.future = m_threadPool->submit([this, assetId, &handle, promise=std::move(promise), dependencies=std::move(dependencies)]() mutable -> std::shared_ptr<T> {
             ZoneScopedN("AssetManager::load_task");
+            (void)this;
+            (void)assetId;
             ZoneText(handle.name.data(), handle.name.size());
             try {
-                std::unique_ptr<gfx::CommandBufferPool> commandBufferPool = m_device->newCommandBufferPool();
-                assert(commandBufferPool);
-                std::shared_ptr<gfx::CommandBuffer> commandBuffer = commandBufferPool->get();
-                assert(commandBuffer);
+                for (const auto& dependency : dependencies)
+                    dependency.lease.completion().wait();
+                for (const auto& dependency : dependencies)
+                    dependency.lease.completion().get();
 
-                std::shared_ptr<T> asset = handle.loader.load(*commandBuffer);
-                m_device->submitCommandBuffers(commandBuffer);
-                if constexpr (std::same_as<T, gfx::Texture>)
-                    setTexture(assetId, asset);
-                else
-                    (void)assetId;
-                if (dependentAssetsFuture.valid()) {
-                    ZoneScopedN("wait_dependent_assets");
-                    dependentAssetsFuture.get();
+                std::shared_ptr<T> asset;
+                if constexpr (std::same_as<T, Material>) {
+                    asset = handle.loader.load(dependencies);
                 }
+                else {
+                    std::unique_ptr<gfx::CommandBufferPool> commandBufferPool = m_device->newCommandBufferPool();
+                    assert(commandBufferPool);
+                    std::shared_ptr<gfx::CommandBuffer> commandBuffer = commandBufferPool->get();
+                    assert(commandBuffer);
+                    if constexpr (std::same_as<T, Mesh>)
+                        asset = handle.loader.load(*commandBuffer, dependencies);
+                    else
+                        asset = handle.loader.load(*commandBuffer);
+                    m_device->submitCommandBuffers(commandBuffer);
+                    if constexpr (std::same_as<T, gfx::Texture>)
+                        setTexture(assetId, asset);
+                }
+                dependencies.clear();
+                handle.loadStatus.store(LoadStatus::loaded);
 #if defined(_MSC_VER)
                 promise->set_value();
 #else
                 promise.set_value();
 #endif
-                handle.loadStatus.store(LoadStatus::loaded);
                 return asset;
             } catch (...) {
+                dependencies.clear();
                 handle.loadStatus.store(LoadStatus::error);
 #if defined(_MSC_VER)
                 promise->set_exception(std::current_exception());
@@ -338,29 +360,36 @@ std::shared_ptr<T> AssetManager::getAsset(AssetID assetId) const
     ZoneScoped;
     assert(isValidAssetId(assetId));
     assert(assetTypeIs<T>(assetId));
-    const AssetHandle<T>& handle = std::get<AssetHandle<T>>(m_assetHandles.at(assetId));
-    assert(handle.future.valid());
-    return handle.future.get();
+    std::shared_future<std::shared_ptr<T>> future;
+    {
+        std::scoped_lock lock(m_registeredAssetsMutex);
+        future = std::get<AssetRecord<T>>(m_assetHandles.at(assetId)).future;
+    }
+    assert(future.valid());
+    return future.get();
 }
 
 inline auto AssetManager::assetIds() const
 {
-    return m_assetHandles | std::views::keys;
+    std::scoped_lock lock(m_registeredAssetsMutex);
+    return m_assetHandles | std::views::keys | std::ranges::to<std::vector>();
 }
 
 template<ManagableAsset T>
 bool AssetManager::assetTypeIs(AssetID assetId) const
 {
     assert(isValidAssetId(assetId));
-    return std::holds_alternative<AssetHandle<T>>(m_assetHandles.at(assetId));
+    std::scoped_lock lock(m_registeredAssetsMutex);
+    return std::holds_alternative<AssetRecord<T>>(m_assetHandles.at(assetId));
 }
 
 bool AssetManager::areAssetsLoaded(const AssetIdRange auto& assetIds) const
 {
+    std::scoped_lock lock(m_registeredAssetsMutex);
     return std::ranges::all_of(assetIds
         | std::views::transform([&](AssetID id) -> const VAssetHandle& { return m_assetHandles.at(id); })
         | std::views::transform([&](const VAssetHandle& vHandle){
-            return std::visit([]<ManagableAsset T>(const AssetHandle<T>& handle) {
+            return std::visit([]<ManagableAsset T>(const AssetRecord<T>& handle) {
                 return handle.future.valid() && handle.future.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
             }, vHandle);
         })

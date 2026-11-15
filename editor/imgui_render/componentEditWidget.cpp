@@ -164,15 +164,13 @@ void componentEditWidget<GE::MeshComponent>(GE::Entity entity, [[maybe_unused]] 
 {
     GE::MeshComponent& mesh = entity.get<GE::MeshComponent>();
 
-    if (ImGui::BeginCombo("Mesh##RegistredMesh", assetManager.assetName(mesh).data())) // NOLINT(bugprone-suspicious-stringview-data-usage)
+    if (ImGui::BeginCombo("Mesh##RegistredMesh", assetManager.assetName(mesh.mesh.id).data())) // NOLINT(bugprone-suspicious-stringview-data-usage)
     {
         for (const GE::AssetID& assetId : assetManager.assetIds() | std::views::filter([&](const GE::AssetID& id) { return assetManager.assetTypeIs<GE::Mesh>(id); }))
         {
-            const bool is_selected = (assetId == mesh.id);
+            const bool is_selected = (assetId == mesh.mesh.id);
             if (ImGui::Selectable(assetManager.assetName(assetId).data(), is_selected)) { // NOLINT(bugprone-suspicious-stringview-data-usage)
-                assetManager.unloadAsset(mesh.id);
-                mesh.id = assetId;
-                assetManager.loadAsset(mesh.id);
+                mesh.mesh = {assetId, assetManager.load(assetId)};
             }
             if (is_selected)
                 ImGui::SetItemDefaultFocus();
@@ -187,11 +185,9 @@ void componentEditWidget<GE::MeshComponent>(GE::Entity entity, [[maybe_unused]] 
             assert(payload->DataSize > 0);
             std::filesystem::path path = std::string_view(static_cast<const char*>(payload->Data), static_cast<std::size_t>(payload->DataSize - 1));
             GE::AssetID id = assetManager.registerAsset<GE::Mesh>(path.stem().string(), path);
-            if (mesh.id != id)
+            if (mesh.mesh.id != id)
             {
-                assetManager.unloadAsset(mesh.id);
-                mesh.id = id;
-                assetManager.loadAsset(mesh.id);
+                mesh.mesh = {id, assetManager.load(id)};
             }
         }
         ImGui::EndDragDropTarget();

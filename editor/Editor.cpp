@@ -178,13 +178,7 @@ void Editor::onUpdate()
     if (m_game.has_value())
     {
         ZoneScopedN("Editor::game update");
-        // game update
-        // TODO ? maybe move into game class
-        for (auto [scriptComponent] : m_game->activeScene().ecsRegistry() | GE::ECSView<GE::ScriptComponent>())
-        {
-            if (scriptComponent.instance)
-                scriptComponent.instance->onUpdate();
-        }
+        m_game->update();
     }
 
     if (m_viewportReadbackFuture.valid() && m_viewportReadbackFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -196,6 +190,15 @@ void Editor::onUpdate()
     }
 
     renderImgui();
+    if (m_editedScene) {
+        for (auto [mesh] : m_editedScene->ecsRegistry() | GE::ECSView<GE::MeshComponent>()) {
+            if (mesh.mesh.lease && !assetManager().isAssetLoaded(mesh.mesh.id)) {
+                auto completion = mesh.mesh.lease.completion();
+                if (completion.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+                    completion.get();
+            }
+        }
+    }
 }
 
 void Editor::onEvent(GE::Event& event)
@@ -210,6 +213,9 @@ void Editor::loadProject(Project&& project)
     if (m_game.has_value())
         stopGame();
     m_editedScene.reset();
+    m_selectedEntity.reset();
+    m_debugAssetLeases.clear();
+    assetManager().reset();
 
     m_projectName = std::move(project.name);
 
@@ -218,14 +224,12 @@ void Editor::loadProject(Project&& project)
 
     for (auto& [name, location, id, dependentAssets] : project.registeredAssets)
         assetManager().registerAsset(id, name, location, dependentAssets);
+    assetManager().refreshDependencies();
     m_gameInputs = project.inputs;
 
-    m_sceneDescriptors = std::move(project.scenes);
-    for(auto& scene : m_sceneDescriptors)
-    {
-        for (GE::Entity rootEntity : scene.ecsRegistry | GE::ECSView<GE::NameComponent>() | GE::MakeEntity{} | std::views::filter([](GE::Entity entity){ return entity.hasParent() == false; }))
-            rootEntity.updateTransformHierarchy();
-    }
+    m_scenes = std::move(project.scenes);
+    for (auto& scene : m_scenes)
+        scene.updateTransforms();
     m_startSceneName = std::move(project.startSceneName);
 
     m_editorCamera = project.editorCamera;
@@ -263,10 +267,10 @@ void Editor::saveProject()
     };
 
     std::set<GE::AssetID> topAssetIds;
-    for (GE::AssetID id : m_sceneDescriptors
-        | std::views::transform([](const GE::Scene::Descriptor& desc) { return desc.ecsRegistry | GE::const_ECSView<GE::MeshComponent>(); })
+    for (GE::AssetID id : m_scenes
+        | std::views::transform([](const GE::Scene& desc) { return desc.ecsRegistry() | GE::const_ECSView<GE::MeshComponent>(); })
         | std::views::join
-        | std::views::transform([](const auto& e){ return static_cast<GE::AssetID>(e.template get<0>()); }))
+        | std::views::transform([](const auto& e){ return e.template get<0>().mesh.id; }))
         topAssetIds.insert(id);
 
     for (GE::AssetID id : topAssetIds | std::views::filter([&](GE::AssetID id) { return assetManager().assetLocation(id).has_value(); }))
@@ -289,7 +293,7 @@ void Editor::saveProject()
 
         .inputs = m_gameInputs,
 
-        .scenes = m_sceneDescriptors,
+        .scenes = m_scenes,
         .startSceneName = m_startSceneName,
 
         .editorCamera = m_editorCamera,
@@ -319,6 +323,7 @@ void Editor::saveProject()
 
 void Editor::editScene(std::optional<std::string_view> name)
 {
+    const auto sceneName = name.transform([](std::string_view value) { return std::string(value); });
     if (m_editedScene)
         syncEditedScene();
 
@@ -327,12 +332,30 @@ void Editor::editScene(std::optional<std::string_view> name)
     m_selectedEntity.reset();
     m_editedScene.reset();
 
-    if (name.has_value()) {
-        auto it = std::ranges::find(m_sceneDescriptors, *name, &GE::Scene::Descriptor::name);
-        assert(it != m_sceneDescriptors.end());
-        m_editedScene.reset();
-        m_editedScene.emplace(&assetManager(), *it);
+    if (sceneName.has_value()) {
+        auto it = std::ranges::find(m_scenes, *sceneName, &GE::Scene::name);
+        assert(it != m_scenes.end());
+        m_editedScene.emplace(it->snapshot());
+        GE::loadSceneAssets(*m_editedScene, assetManager());
     }
+}
+
+void Editor::insertScene(std::string_view name, std::optional<GE::EntityID> parent)
+{
+    assert(m_editedScene);
+    syncEditedScene();
+    const auto source = std::ranges::find_if(m_scenes, [&](const GE::Scene& scene) { return scene.name() == name; });
+    assert(source != m_scenes.end());
+    const auto ids = m_editedScene->insert(*source, parent);
+    GE::loadSceneAssets(*m_editedScene, assetManager(), ids);
+}
+
+Editor::~Editor()
+{
+    if (m_game)
+        stopGame();
+    m_editedScene.reset();
+    m_debugAssetLeases.clear();
 }
 
 void Editor::reloadScriptLib()
@@ -354,7 +377,7 @@ void Editor::startGame()
     m_game.emplace(GE::Game::Descriptor{
         .assetManager = &assetManager(),
         .inputContext = GE::InputContext(m_gameInputs),
-        .scenes = m_sceneDescriptors,
+        .scenes = m_scenes,
         .startSceneName = m_startSceneName,
         .scriptLibrary = m_scriptLibrary ? &m_scriptLibrary.value() : nullptr,
     });
@@ -401,7 +424,7 @@ void Editor::recordFrameGraph(GE::FrameGraphBuilder& builder)
 
     const GE::Scene& scene = [&]() -> const GE::Scene& {
         if (m_game.has_value())
-            return m_game->activeScene();
+            return m_game->rootScene();
         assert(m_editedScene);
         return *m_editedScene;
     }();
@@ -506,13 +529,9 @@ void Editor::recordFrameGraph(GE::FrameGraphBuilder& builder)
 void Editor::syncEditedScene()
 {
     assert(m_editedScene);
-    auto it = std::ranges::find(m_sceneDescriptors, m_editedScene->name(), &GE::Scene::Descriptor::name);
-    assert(it != m_sceneDescriptors.end());
-    *it = GE::Scene::Descriptor{
-        .name = m_editedScene->name(),
-        .ecsRegistry = m_editedScene->ecsRegistry(),
-        .activeCameraId = m_editedScene->activeCamera().transform([](const auto& camera) { return camera.entityId; })
-    };
+    auto it = std::ranges::find(m_scenes, m_editedScene->name(), &GE::Scene::name);
+    assert(it != m_scenes.end());
+    *it = m_editedScene->snapshot();
 }
 
 } // namespace GE_Editor

@@ -117,20 +117,22 @@ struct basic_entity
 
     void updateTransformHierarchy(this EntityLike auto&& self, const glm::mat4& parentTransform)
     {
-        assert(self.template has<TransformComponent>());
-        TransformComponent& transformComponent = self.template get<TransformComponent>();
-
-        transformComponent.worldTransform = parentTransform * transformComponent.localTransform();
-
+        glm::mat4 worldTransform = parentTransform;
+        if (self.template has<TransformComponent>()) {
+            auto& transform = self.template get<TransformComponent>();
+            transform.worldTransform = parentTransform * transform.localTransform();
+            worldTransform = transform.worldTransform;
+        }
         for (std::optional<Entity> child = self.firstChild(); child; child = child->nextChild())
-            child->updateTransformHierarchy(transformComponent.worldTransform);
+            child->updateTransformHierarchy(worldTransform);
     }
 
     void updateTransformHierarchy(this EntityLike auto&& self)
     {
-        self.updateTransformHierarchy(self.parent().transform([](GE::Entity parent) -> glm::mat4 {
-            return parent.has<GE::TransformComponent>() ? parent.worldTransform() : glm::mat4(1.0f);
-        }).value_or(glm::mat4(1.0f)));
+        auto parent = self.parent();
+        while (parent && !parent->template has<TransformComponent>())
+            parent = parent->parent();
+        self.updateTransformHierarchy(parent ? parent->worldTransform() : glm::mat4(1.0f));
     }
 
     std::optional<basic_entity<ECSRegistryT>> parent(this auto&& self)

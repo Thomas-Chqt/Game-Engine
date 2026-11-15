@@ -18,21 +18,21 @@ namespace YAML
 {
 
 template<>
-struct convert<GE::Scene::Descriptor>
+struct convert<GE::Scene>
 {
-    static Node encode(const GE::Scene::Descriptor& rhs)
+    static Node encode(const GE::Scene& rhs)
     {
         Node node;
-        node["name"] = rhs.name;
-        node["activeCamera"] = rhs.activeCameraId;
+        node["name"] = rhs.name();
+        node["activeCamera"] = rhs.activeCamera().transform([](const auto& camera) { return camera.entityId; });
 
-        if (rhs.ecsRegistry.entityCount() > 0)
+        if (rhs.ecsRegistry().entityCount() > 0)
         {
-            node["entities"] = rhs.ecsRegistry | std::views::transform([&](GE::EntityID id) -> std::pair<GE::EntityID, std::vector<GE::ComponentVariant>> {
+            node["entities"] = rhs.ecsRegistry() | std::views::transform([&](GE::EntityID id) -> std::pair<GE::EntityID, std::vector<GE::ComponentVariant>> {
                 std::vector<GE::ComponentVariant> components;
                 GE::forEachType<GE::ECSComponentTypes>([&]<typename ComponentT>() {
-                    if (rhs.ecsRegistry.template has<ComponentT>(id))
-                        components.emplace_back(rhs.ecsRegistry.template get<ComponentT>(id));
+                    if (rhs.ecsRegistry().template has<ComponentT>(id))
+                        components.emplace_back(rhs.ecsRegistry().template get<ComponentT>(id));
                 });
                 return std::pair{id, std::move(components)};
             }) | std::ranges::to<std::vector>();
@@ -41,29 +41,32 @@ struct convert<GE::Scene::Descriptor>
         return node;
     }
 
-    static bool decode(const Node& node, GE::Scene::Descriptor& rhs)
+    static bool decode(const Node& node, GE::Scene& rhs)
     {
         if (!node.IsMap() || !node["name"])
             return false;
 
-        rhs = GE::Scene::Descriptor{};
-        rhs.name = node["name"].as<std::string>();
-        rhs.activeCameraId = node["activeCamera"] ? node["activeCamera"].as<std::optional<GE::EntityID>>() : std::nullopt;
+        rhs = GE::Scene{};
+        rhs.setName(node["name"].as<std::string>());
+        const auto camera = node["activeCamera"] ? node["activeCamera"].as<std::optional<GE::EntityID>>() : std::nullopt;
 
         if (!node["entities"])
-            return true;
+            return !camera;
         if (!node["entities"].IsSequence())
             return false;
 
         for (const Node& entityNode : node["entities"])
         {
             const auto [entityId, components] = entityNode.as<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>();
-            rhs.ecsRegistry.registerEntityID(entityId);
-            GE::Entity entity{&rhs.ecsRegistry, entityId};
+            rhs.ecsRegistry().registerEntityID(entityId);
+            GE::Entity entity{&rhs.ecsRegistry(), entityId};
             for (const GE::ComponentVariant& component : components)
                 std::visit([&]<typename ComponentT>(const ComponentT& value) { entity.emplace<ComponentT>(value); }, component);
         }
 
+        if (camera && !rhs.ecsRegistry().isValidEntityID(*camera))
+            return false;
+        rhs.setActiveCamera(camera);
         return true;
     }
 };
@@ -169,12 +172,12 @@ bool convert<GE_Editor::Project>::decode(const Node& node, GE_Editor::Project& r
         : std::vector<std::pair<std::string, GE::VInput>>{};
 
     rhs.scenes = std::ranges::subrange(node["scenes"].begin(), node["scenes"].end())
-        | std::views::transform([](const Node& node){ return node.as<GE::Scene::Descriptor>(); })
+        | std::views::transform([](const Node& node){ return node.as<GE::Scene>(); })
         | std::ranges::to<std::vector>();
 
     rhs.startSceneName = node["startScene"].as<std::string>();
 
-    if (std::ranges::find(rhs.scenes, rhs.startSceneName, &GE::Scene::Descriptor::name) == rhs.scenes.end())
+    if (std::ranges::find(rhs.scenes, rhs.startSceneName, &GE::Scene::name) == rhs.scenes.end())
         return false;
 
     rhs.editorCamera = node["editorCamera"].as<GE_Editor::EditorCamera>();
@@ -183,7 +186,7 @@ bool convert<GE_Editor::Project>::decode(const Node& node, GE_Editor::Project& r
         ? std::make_optional(node["editedScene"].as<std::string>())
         : std::make_optional(rhs.startSceneName);
 
-    if (rhs.editedSceneName.has_value() && std::ranges::find(rhs.scenes, *rhs.editedSceneName, &GE::Scene::Descriptor::name) == rhs.scenes.end())
+    if (rhs.editedSceneName.has_value() && std::ranges::find(rhs.scenes, *rhs.editedSceneName, &GE::Scene::name) == rhs.scenes.end())
         return false;
 
     rhs.selectedEntityId = node["selectedEntity"]

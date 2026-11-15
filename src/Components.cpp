@@ -3,6 +3,7 @@
 #include <cassert>
 #include <typeinfo>
 #include <mutex>
+#include <map>
 
 namespace GE
 {

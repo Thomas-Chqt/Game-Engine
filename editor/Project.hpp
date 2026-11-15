@@ -40,7 +40,7 @@ struct Project
 
     std::vector<std::pair<std::string, GE::VInput>> inputs;
 
-    std::vector<GE::Scene::Descriptor> scenes;
+    std::vector<GE::Scene> scenes;
     std::string startSceneName;
 
     EditorCamera editorCamera;

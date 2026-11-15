@@ -40,7 +40,7 @@ std::string_view assetTypeName(const GE::AssetManager& assetManager, GE::AssetID
 namespace GE_Editor
 {
 
-void renderAssetManagerDebugWindow(GE::AssetManager& manager)
+void renderAssetManagerDebugWindow(GE::AssetManager& manager, std::map<GE::AssetID, std::vector<GE::AssetLease>>& leases)
 {
     ZoneScoped;
     auto assetIds = manager.assetIds();
@@ -133,11 +133,12 @@ void renderAssetManagerDebugWindow(GE::AssetManager& manager)
             if (ImGui::BeginPopupContextItem("asset_context_menu"))
             {
                 if (ImGui::MenuItem("Load"))
-                    manager.loadAsset(asset.assetId);
+                    leases[asset.assetId].push_back(manager.load(asset.assetId));
 
-                ImGui::BeginDisabled(asset.loadCount == 0);
+                auto it = leases.find(asset.assetId);
+                ImGui::BeginDisabled(it == leases.end() || it->second.empty());
                 if (ImGui::MenuItem("Unload"))
-                    manager.unloadAsset(asset.assetId);
+                    it->second.pop_back();
                 ImGui::EndDisabled();
 
                 ImGui::EndPopup();

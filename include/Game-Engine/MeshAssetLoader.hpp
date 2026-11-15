@@ -36,15 +36,15 @@ public:
     AssetLoader(gfx::Device*, AssetManager*, const AssetLocation<Mesh>&);
     AssetLoader(gfx::Device*, AssetManager*, BuiltInMesh);
 
-    std::shared_ptr<Mesh> load(gfx::CommandBuffer&) const;
+    std::shared_ptr<Mesh> load(gfx::CommandBuffer&, std::span<const AssetHandle>) const;
 
     ~AssetLoader() = default;
 
 private:
     std::variant<AssetLocation<Mesh>, BuiltInMesh> m_source;
 
-    std::shared_ptr<Mesh> load(const AssetLocation<Mesh>&, gfx::CommandBuffer&) const;
-    std::shared_ptr<Mesh> load(const BuiltInMesh&, gfx::CommandBuffer&) const;
+    std::shared_ptr<Mesh> load(const AssetLocation<Mesh>&, gfx::CommandBuffer&, std::span<const AssetHandle>) const;
+    std::shared_ptr<Mesh> load(const BuiltInMesh&, gfx::CommandBuffer&, std::span<const AssetHandle>) const;
 
 public:
     AssetLoader& operator=(const AssetLoader&) = delete;

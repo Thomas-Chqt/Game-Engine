@@ -53,7 +53,7 @@ void reparentKeepingWorldTransform(GE::Entity& entity, std::optional<GE::Entity>
     entity.updateTransformHierarchy();
 }
 
-bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity, GE::AssetManager& assetManager)
+bool sceneGrapRow(GE::Entity& entity, GE::Scene& scene, std::optional<GE::Entity>& selectedEntity, std::optional<SceneDrop>& sceneDrop)
 {
     ZoneScoped;
     bool node_open = false;
@@ -62,18 +62,19 @@ bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity,
     if (selectedEntity == entity)
         flags |= ImGuiTreeNodeFlags_Selected;
 
+    const std::string name = entity.has<GE::NameComponent>() ? entity.get<GE::NameComponent>().name : uuids::to_string(entity.entityId);
     if (entity.hasChild())
-        node_open = ImGui::TreeNodeEx(uuids::to_string(entity.entityId).c_str(), flags, "%s", entity.name().c_str()); // NOLINT
+        node_open = ImGui::TreeNodeEx(uuids::to_string(entity.entityId).c_str(), flags, "%s", name.c_str()); // NOLINT
     else
     {
         flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
-        ImGui::TreeNodeEx(uuids::to_string(entity.entityId).c_str(), flags, "%s", entity.name().c_str()); // NOLINT
+        ImGui::TreeNodeEx(uuids::to_string(entity.entityId).c_str(), flags, "%s", name.c_str()); // NOLINT
     }
 
     if (ImGui::BeginDragDropSource())
     {
         ImGui::SetDragDropPayload("dnd_entity", &entity, sizeof(GE::Entity));
-        ImGui::TextUnformatted(entity.name().c_str());
+        ImGui::TextUnformatted(name.c_str());
         ImGui::EndDragDropSource();
     }
 
@@ -83,8 +84,12 @@ bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity,
         {
             assert(payload->DataSize == sizeof(GE::Entity));
             GE::Entity& droped = *reinterpret_cast<GE::Entity*>(payload->Data); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
-            if (droped.isParentOf(entity) == false)
+            if (droped != entity && droped.isParentOf(entity) == false)
                 reparentKeepingWorldTransform(droped, entity);
+        }
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("scene_dnd"); payload && payload->IsDelivery()) {
+            assert(payload->DataSize > 0);
+            sceneDrop = SceneDrop{std::string(static_cast<const char*>(payload->Data), payload->DataSize - 1), entity.entityId};
         }
         ImGui::EndDragDropTarget();
     }
@@ -99,21 +104,21 @@ bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity,
             {"Delete", [&] {
                 if (selectedEntity && entity == *selectedEntity)
                     selectedEntity = std::nullopt;
-                if (entity.has<GE::MeshComponent>())
-                    assetManager.unloadAsset(entity.get<GE::MeshComponent>().id);
+                if (scene.activeCamera() == entity)
+                    scene.setActiveCamera(std::nullopt);
                 entity.destroy();
                 destroyed = true;
             }},
         };
         if (entity.hasChild()) {
             items.emplace_back("Delete all", [&] {
-                auto cascadeDestroy = [&selectedEntity, &assetManager](this auto&& self, GE::Entity entity) -> void {
+                auto cascadeDestroy = [&selectedEntity, &scene](this auto&& self, GE::Entity entity) -> void {
                     for (auto& child : entity.children())
                         self(child);
                     if (selectedEntity && entity == *selectedEntity)
                         selectedEntity = std::nullopt;
-                    if (entity.has<GE::MeshComponent>())
-                        assetManager.unloadAsset(entity.get<GE::MeshComponent>().id);
+                    if (scene.activeCamera() == entity)
+                        scene.setActiveCamera(std::nullopt);
                     entity.destroy();
                 };
                 cascadeDestroy(entity);
@@ -132,7 +137,7 @@ bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity,
     if (node_open && entity.hasChild())
     {
         for (auto& child : entity.children()) {
-            if (sceneGrapRow(child, selectedEntity, assetManager))
+            if (sceneGrapRow(child, scene, selectedEntity, sceneDrop))
                 ImGui::TreePop();
         }
     }
@@ -142,21 +147,22 @@ bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity,
 
 } // namespace
 
-void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selectedEntity, GE::AssetManager& assetManager)
+std::optional<SceneDrop> renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selectedEntity, GE::AssetManager& assetManager)
 {
     ZoneScoped;
+    std::optional<SceneDrop> sceneDrop;
     if (ImGui::BeginChild("scene_graph_child"))
     {
         TracyCZoneN(TracyCZoneN_a, "build_root_entities", true);
         std::vector<GE::Entity> rootEntities = editedScene.ecsRegistry()
-            | GE::ECSView<GE::NameComponent, GE::ExcludeComponents<GE::ParentComponent>>()
-            | GE::MakeEntity{}
+            | std::views::transform([&](GE::EntityID id) { return GE::Entity{&editedScene.ecsRegistry(), id}; })
+            | std::views::filter([](const GE::Entity& entity) { return !entity.parent(); })
             | std::ranges::to<std::vector>();
         TracyCZoneEnd(TracyCZoneN_a);
 
         TracyCZoneN(TracyCZoneN_b, "render_graph_rows", true);
         for (auto entity : rootEntities) {
-            if (sceneGrapRow(entity, selectedEntity, assetManager))
+            if (sceneGrapRow(entity, editedScene, selectedEntity, sceneDrop))
                 ImGui::TreePop();
         }
         TracyCZoneEnd(TracyCZoneN_b);
@@ -167,8 +173,7 @@ void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selecte
                 {"Add/Cube", [&] {
                     GE::Entity newEntity = editedScene.newEntity("cube");
                     newEntity.emplace<GE::TransformComponent>();
-                    newEntity.emplace<GE::MeshComponent>(GE::BUILT_IN_CUBE_ID);
-                    assetManager.loadAsset(GE::BUILT_IN_CUBE_ID);
+                    newEntity.emplace<GE::MeshComponent>(GE::AssetHandle{GE::BUILT_IN_CUBE_ID, assetManager.load(GE::BUILT_IN_CUBE_ID)});
                     selectedEntity = newEntity;
                 }},
                 {"Add/Light", [&] {
@@ -186,8 +191,8 @@ void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selecte
             }));
             ImGui::EndPopup();
         }
-        ImGui::EndChild();
     }
+    ImGui::EndChild();
     if (ImGui::BeginDragDropTarget())
     {
         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("dnd_entity"); payload && payload->IsDelivery()) {
@@ -196,8 +201,13 @@ void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selecte
             if (droped.parent())
                 reparentKeepingWorldTransform(droped, std::nullopt);
         }
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("scene_dnd"); payload && payload->IsDelivery()) {
+            assert(payload->DataSize > 0);
+            sceneDrop = SceneDrop{std::string(static_cast<const char*>(payload->Data), payload->DataSize - 1), std::nullopt};
+        }
         ImGui::EndDragDropTarget();
     }
+    return sceneDrop;
 }
 
 }
