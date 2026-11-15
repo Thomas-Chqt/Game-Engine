@@ -44,6 +44,7 @@
 #include <array>
 #include <format>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <functional>
 #include <print>
@@ -190,15 +191,6 @@ void Editor::onUpdate()
     }
 
     renderImgui();
-    if (m_editedScene) {
-        for (auto [mesh] : m_editedScene->ecsRegistry() | GE::ECSView<GE::MeshComponent>()) {
-            if (mesh.mesh.lease && !assetManager().isAssetLoaded(mesh.mesh.id)) {
-                auto completion = mesh.mesh.lease.completion();
-                if (completion.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
-                    completion.get();
-            }
-        }
-    }
 }
 
 void Editor::onEvent(GE::Event& event)
@@ -214,7 +206,6 @@ void Editor::loadProject(Project&& project)
         stopGame();
     m_editedScene.reset();
     m_selectedEntity.reset();
-    m_debugAssetLeases.clear();
     assetManager().reset();
 
     m_projectName = std::move(project.name);
@@ -224,7 +215,6 @@ void Editor::loadProject(Project&& project)
 
     for (auto& [name, location, id, dependentAssets] : project.registeredAssets)
         assetManager().registerAsset(id, name, location, dependentAssets);
-    assetManager().refreshDependencies();
     m_gameInputs = project.inputs;
 
     m_scenes = std::move(project.scenes);
@@ -336,18 +326,19 @@ void Editor::editScene(std::optional<std::string_view> name)
         auto it = std::ranges::find(m_scenes, *sceneName, &GE::Scene::name);
         assert(it != m_scenes.end());
         m_editedScene.emplace(it->snapshot());
-        GE::loadSceneAssets(*m_editedScene, assetManager());
+        GE::loadEntityAssets(m_editedScene->ecsRegistry(), assetManager());
     }
 }
 
-void Editor::insertScene(std::string_view name, std::optional<GE::EntityID> parent)
+void Editor::insertScene(std::string_view name)
 {
     assert(m_editedScene);
     syncEditedScene();
     const auto source = std::ranges::find_if(m_scenes, [&](const GE::Scene& scene) { return scene.name() == name; });
     assert(source != m_scenes.end());
-    const auto ids = m_editedScene->insert(*source, parent);
-    GE::loadSceneAssets(*m_editedScene, assetManager(), ids);
+    const auto ids = m_editedScene->insert(*source);
+    const auto insertedIds = ids | std::views::values | std::ranges::to<std::vector>();
+    GE::loadEntityAssets(m_editedScene->ecsRegistry(), assetManager(), std::span<const GE::EntityID>(insertedIds));
 }
 
 Editor::~Editor()
@@ -355,7 +346,6 @@ Editor::~Editor()
     if (m_game)
         stopGame();
     m_editedScene.reset();
-    m_debugAssetLeases.clear();
 }
 
 void Editor::reloadScriptLib()

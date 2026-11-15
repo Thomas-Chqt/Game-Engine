@@ -70,10 +70,6 @@ public:
 
     void importGltf(const std::filesystem::path&);
     void reset();
-    void refreshDependencies();
-    AssetID defaultMaterial();
-
-    [[nodiscard]] AssetLease load(AssetID);
 
     template<ManagableAsset T>
     AssetID registerAsset(std::string_view name, const std::filesystem::path& containerPath, std::size_t idx = 0);
@@ -108,7 +104,7 @@ public:
     std::set<std::filesystem::path> assetContainerPaths() const;
     AssetID assetId(const VAssetLocation&) const;
     std::string_view assetName(AssetID assetId) const;
-    std::vector<AssetID> assetDependencies(AssetID) const;
+    std::span<const AssetID> assetDependencies(AssetID) const;
     std::optional<VAssetLocation> assetLocation(AssetID) const;
     uint32_t assetLoadCount(AssetID) const;
 
@@ -158,10 +154,7 @@ private:
     void setTexture(AssetID, const std::shared_ptr<gfx::Texture>&);
     void removeTexture(AssetID);
 
-    friend class AssetLease;
-    void retain(AssetID);
     void registerBuiltIns();
-    void setDependencies(AssetID, const std::vector<AssetID>&);
 
     gfx::Device* m_device = nullptr;
     ThreadPool* m_threadPool = nullptr;
@@ -172,7 +165,6 @@ private:
     std::weak_ptr<TextureTable> m_textureTable;
 
     mutable std::recursive_mutex m_registeredAssetsMutex;
-    std::optional<AssetID> m_defaultMaterial;
     mutable std::mutex m_assetContainersMutex;
 
 public:
@@ -241,23 +233,13 @@ std::shared_future<std::shared_ptr<T>> AssetManager::loadAsset(AssetID assetId)
 
     std::scoped_lock lock(m_registeredAssetsMutex);
     AssetRecord<T>& handle = std::get<AssetRecord<T>>(m_assetHandles.at(assetId));
-    if constexpr (std::same_as<T, Mesh> || std::same_as<T, Material>) {
-        if (handle.location && (handle.dependentAssets.empty() ||
-            (std::same_as<T, Mesh> && !std::ranges::all_of(handle.dependentAssets, [&](AssetID id) { return assetTypeIs<Material>(id); }))))
-            importGltf(handle.location->containerPath);
-        if constexpr (std::same_as<T, Mesh>) {
-            if (!handle.location && handle.dependentAssets.empty())
-                handle.dependentAssets = {defaultMaterial()};
-        }
-    }
-
     if (handle.loadCount++ > 0)
         return handle.future;
 
-    std::vector<::GE::AssetHandle> dependencies;
+    std::vector<AssetHandle> dependencies;
     dependencies.reserve(handle.dependentAssets.size());
     for (AssetID id : handle.dependentAssets)
-        dependencies.push_back({id, load(id)});
+        dependencies.push_back({id, AssetLease(this, id)});
 
     auto expected = LoadStatus::unloaded;
     if (handle.loadStatus.compare_exchange_strong(expected, LoadStatus::loading))

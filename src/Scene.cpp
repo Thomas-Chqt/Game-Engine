@@ -76,34 +76,26 @@ void Scene::updateTransforms()
     }
 }
 
-namespace
-{
-
-template<typename IDs>
-std::vector<std::shared_future<void>> loadEntityAssets(Scene& scene, AssetManager& assets, const IDs& ids)
+std::vector<std::shared_future<void>> loadEntityAssets(ECSRegistry& registry, AssetManager& assets, std::optional<std::span<const EntityID>> ids)
 {
     std::vector<std::shared_future<void>> completions;
-    for (EntityID id : ids) {
-        if (!scene.ecsRegistry().has<MeshComponent>(id))
-            continue;
-        auto& handle = scene.ecsRegistry().get<MeshComponent>(id).mesh;
+    auto loadEntity = [&](EntityID id) {
+        if (!registry.has<MeshComponent>(id))
+            return;
+        auto& handle = registry.get<MeshComponent>(id).mesh;
         if (!handle.lease)
-            handle.lease = assets.load(handle.id);
+            handle.lease = AssetLease(&assets, handle.id);
         completions.push_back(handle.lease.completion());
+    };
+    if (ids) {
+        for (EntityID id : *ids)
+            loadEntity(id);
+    }
+    else {
+        for (EntityID id : registry)
+            loadEntity(id);
     }
     return completions;
-}
-
-}
-
-std::vector<std::shared_future<void>> loadSceneAssets(Scene& scene, AssetManager& assets)
-{
-    return loadEntityAssets(scene, assets, scene.ecsRegistry());
-}
-
-std::vector<std::shared_future<void>> loadSceneAssets(Scene& scene, AssetManager& assets, const EntityIDMap& ids)
-{
-    return loadEntityAssets(scene, assets, ids | std::views::values);
 }
 
 }

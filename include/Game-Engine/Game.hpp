@@ -57,12 +57,8 @@ private:
     std::vector<Scene> m_scenes;
     Scene m_rootScene;
     const ScriptLibrary* m_scriptLibrary = nullptr;
-    std::vector<std::shared_future<void>> m_pendingLoads;
-#ifndef NDEBUG
-    bool m_inScriptCallback = false;
-#endif
 
-    void replaceRoot(std::string_view);
+    std::vector<std::shared_future<void>> replaceRoot(std::string_view);
     void setupScripts();
     void tearDownScripts();
 

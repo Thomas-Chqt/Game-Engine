@@ -20,10 +20,7 @@ registeredAssets:
         index: 0
     id: 5
     dependentAssets:
-      - 1
-      - 2
-      - 44
-      - 45
+      - 50
   - name: chess_set_pieces_black_diff_1k
     location:
       type: Texture
@@ -42,10 +39,7 @@ registeredAssets:
         index: 1
     id: 9
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: Cylinder.025
     location:
       type: Mesh
@@ -54,10 +48,7 @@ registeredAssets:
         index: 2
     id: 10
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: chess_set_pieces_white_diff_1k
     location:
       type: Texture
@@ -76,10 +67,7 @@ registeredAssets:
         index: 3
     id: 14
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: Cylinder.001
     location:
       type: Mesh
@@ -88,10 +76,7 @@ registeredAssets:
         index: 4
     id: 15
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: Cylinder.024
     location:
       type: Mesh
@@ -100,10 +85,7 @@ registeredAssets:
         index: 5
     id: 16
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: Cylinder.006
     location:
       type: Mesh
@@ -112,10 +94,7 @@ registeredAssets:
         index: 6
     id: 17
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: mesh.007
     location:
       type: Mesh
@@ -124,10 +103,7 @@ registeredAssets:
         index: 7
     id: 18
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: mesh.008
     location:
       type: Mesh
@@ -136,10 +112,7 @@ registeredAssets:
         index: 8
     id: 19
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: mesh.025
     location:
       type: Mesh
@@ -148,10 +121,7 @@ registeredAssets:
         index: 9
     id: 20
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: mesh.006
     location:
       type: Mesh
@@ -160,10 +130,7 @@ registeredAssets:
         index: 10
     id: 21
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: Cylinder.021
     location:
       type: Mesh
@@ -172,10 +139,7 @@ registeredAssets:
         index: 11
     id: 22
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: Cylinder.026
     location:
       type: Mesh
@@ -184,10 +148,7 @@ registeredAssets:
         index: 12
     id: 23
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: Cylinder.027
     location:
       type: Mesh
@@ -196,10 +157,7 @@ registeredAssets:
         index: 13
     id: 24
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: Cylinder.028
     location:
       type: Mesh
@@ -208,10 +166,7 @@ registeredAssets:
         index: 14
     id: 25
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: Cylinder.029
     location:
       type: Mesh
@@ -220,10 +175,7 @@ registeredAssets:
         index: 15
     id: 26
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: Cylinder.030
     location:
       type: Mesh
@@ -232,10 +184,7 @@ registeredAssets:
         index: 16
     id: 27
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: Cylinder.031
     location:
       type: Mesh
@@ -244,10 +193,7 @@ registeredAssets:
         index: 17
     id: 28
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: Cylinder.032
     location:
       type: Mesh
@@ -256,10 +202,7 @@ registeredAssets:
         index: 18
     id: 29
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: Cylinder.002
     location:
       type: Mesh
@@ -268,10 +211,7 @@ registeredAssets:
         index: 19
     id: 30
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: Cylinder.014
     location:
       type: Mesh
@@ -280,10 +220,7 @@ registeredAssets:
         index: 20
     id: 31
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: Cylinder.015
     location:
       type: Mesh
@@ -292,10 +229,7 @@ registeredAssets:
         index: 21
     id: 32
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: Cylinder.016
     location:
       type: Mesh
@@ -304,10 +238,7 @@ registeredAssets:
         index: 22
     id: 33
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: Cylinder.017
     location:
       type: Mesh
@@ -316,10 +247,7 @@ registeredAssets:
         index: 23
     id: 34
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: Cylinder.018
     location:
       type: Mesh
@@ -328,10 +256,7 @@ registeredAssets:
         index: 24
     id: 35
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: Cylinder.019
     location:
       type: Mesh
@@ -340,10 +265,7 @@ registeredAssets:
         index: 25
     id: 36
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: Cylinder.020
     location:
       type: Mesh
@@ -352,10 +274,7 @@ registeredAssets:
         index: 26
     id: 37
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: Cylinder.023
     location:
       type: Mesh
@@ -364,10 +283,7 @@ registeredAssets:
         index: 27
     id: 38
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: Cylinder.005
     location:
       type: Mesh
@@ -376,10 +292,7 @@ registeredAssets:
         index: 28
     id: 39
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: ChessRook.007
     location:
       type: Mesh
@@ -388,10 +301,7 @@ registeredAssets:
         index: 29
     id: 40
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: ChessRook.008
     location:
       type: Mesh
@@ -400,10 +310,7 @@ registeredAssets:
         index: 30
     id: 41
     dependentAssets:
-      - 1
-      - 6
-      - 46
-      - 47
+      - 51
   - name: ChessRook.003
     location:
       type: Mesh
@@ -412,10 +319,7 @@ registeredAssets:
         index: 31
     id: 42
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: ChessRook.002
     location:
       type: Mesh
@@ -424,10 +328,7 @@ registeredAssets:
         index: 32
     id: 43
     dependentAssets:
-      - 1
-      - 11
-      - 48
-      - 49
+      - 52
   - name: chess_set_board_arm_1k
     location:
       type: Texture
@@ -488,6 +389,42 @@ registeredAssets:
     id: 49
     dependentAssets:
       []
+  - name: "chess_set_board"
+    location:
+      type: Material
+      data:
+        containerPath: examples/project1/resources/chess_set/chess_set.gltf
+        index: 0
+    id: 50
+    dependentAssets:
+      - 1
+      - 2
+      - 44
+      - 45
+  - name: "chess_set_pieces_black"
+    location:
+      type: Material
+      data:
+        containerPath: examples/project1/resources/chess_set/chess_set.gltf
+        index: 1
+    id: 51
+    dependentAssets:
+      - 1
+      - 6
+      - 46
+      - 47
+  - name: "chess_set_pieces_white"
+    location:
+      type: Material
+      data:
+        containerPath: examples/project1/resources/chess_set/chess_set.gltf
+        index: 2
+    id: 52
+    dependentAssets:
+      - 1
+      - 11
+      - 48
+      - 49
 inputs:
   - name: player_jump
     input:

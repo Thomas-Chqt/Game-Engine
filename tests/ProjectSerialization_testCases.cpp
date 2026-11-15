@@ -2,6 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <filesystem>
+#include <map>
+
 namespace GE_tests
 {
 
@@ -46,28 +49,38 @@ TEST(ProjectSerializationTest, composedScenesAndManagedMaterialLocationsRoundTri
     EXPECT_EQ(std::get<2>(restored.registeredAssets[1]), 43u);
 }
 
-TEST(ProjectSerializationTest, legacyProjectRetainsMeshIdsAndCameraReferences)
+TEST(ProjectSerializationTest, exampleProjectsUseManagedMaterialDependencies)
 {
-    const auto project = YAML::Load(R"(
-name: legacy
-startScene: scene
-editorCamera: {}
-imguiSettings: ""
-scenes:
-  - name: scene
-    activeCamera: 123
-    entities:
-      - entityId: 123
-        components:
-          - type: MeshComponent
-            data: {id: 77}
-)").as<GE_Editor::Project>();
-    ASSERT_EQ(project.scenes.size(), 1u);
-    const auto& scene = project.scenes.front();
-    const auto camera = scene.activeCamera();
-    ASSERT_TRUE(camera);
-    EXPECT_EQ(camera->get<GE::MeshComponent>().mesh.id, 77u);
-    EXPECT_FALSE(camera->get<GE::MeshComponent>().mesh.lease);
+    const auto root = std::filesystem::path(GE_TEST_RESOURCE_DIR).parent_path().parent_path();
+    for (const auto* relativePath : {"examples/project1/project1.geproj", "examples/bistro/bistro.geproj"}) {
+        SCOPED_TRACE(relativePath);
+        const auto project = YAML::LoadFile((root / relativePath).string()).as<GE_Editor::Project>();
+        std::map<GE::AssetID, const GE::VAssetLocation*> locations;
+        for (const auto& [name, location, id, dependencies] : project.registeredAssets) {
+            (void)name;
+            (void)dependencies;
+            ASSERT_TRUE(locations.emplace(id, &location).second);
+        }
+        for (const auto& [name, location, id, dependencies] : project.registeredAssets) {
+            (void)id;
+            SCOPED_TRACE(name);
+            for (GE::AssetID child : dependencies) {
+                if (std::holds_alternative<GE::AssetLocation<GE::Mesh>>(location)) {
+                    if (child == GE::BUILT_IN_DEFAULT_MATERIAL_ID)
+                        continue;
+                    ASSERT_TRUE(locations.contains(child));
+                    EXPECT_TRUE(std::holds_alternative<GE::AssetLocation<GE::Material>>(*locations.at(child)));
+                }
+                else if (std::holds_alternative<GE::AssetLocation<GE::Material>>(location)) {
+                    if (child == GE::BUILT_IN_WHITE_TEXTURE_ID || child == GE::BUILT_IN_NORMAL_TEXTURE_ID)
+                        continue;
+                    ASSERT_TRUE(locations.contains(child));
+                    EXPECT_TRUE(std::holds_alternative<GE::AssetLocation<gfx::Texture>>(*locations.at(child)));
+                }
+            }
+        }
+    }
 }
+
 
 }

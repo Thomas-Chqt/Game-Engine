@@ -23,15 +23,6 @@ namespace GE
 namespace
 {
 
-#ifndef NDEBUG
-struct ScriptCallbackScope
-{
-    bool& active;
-    explicit ScriptCallbackScope(bool& active) : active(active) { assert(!active); active = true; }
-    ~ScriptCallbackScope() { active = false; }
-};
-#endif
-
 void setupScript(Game& game, Entity entity, const ScriptLibrary& scriptLibrary)
 {
     ScriptComponent& scriptComponent = entity.get<ScriptComponent>();
@@ -62,29 +53,24 @@ Game::Game(const Descriptor& desc)
     assert(m_assetManager);
     for (const auto& scene : desc.scenes)
         m_scenes.push_back(scene.snapshot());
-    replaceRoot(desc.startSceneName);
-    for (auto& future : m_pendingLoads)
+    for (auto& future : replaceRoot(desc.startSceneName))
         future.get();
-    m_pendingLoads.clear();
     setupScripts();
 }
 
-void Game::replaceRoot(std::string_view name)
+std::vector<std::shared_future<void>> Game::replaceRoot(std::string_view name)
 {
     auto it = std::ranges::find_if(m_scenes, [&](const Scene& scene) { return scene.name() == name; });
     assert(it != m_scenes.end());
     m_rootScene = it->snapshot();
     m_rootScene.updateTransforms();
-    m_pendingLoads = loadSceneAssets(m_rootScene, *m_assetManager);
+    return loadEntityAssets(m_rootScene.ecsRegistry(), *m_assetManager);
 }
 
 void Game::setupScripts()
 {
     if (!m_scriptLibrary)
         return;
-#ifndef NDEBUG
-    ScriptCallbackScope scope(m_inScriptCallback);
-#endif
     for (Entity entity : m_rootScene.ecsRegistry() | ECSView<ScriptComponent>() | MakeEntity{})
         setupScript(*this, entity, *m_scriptLibrary);
 }
@@ -93,9 +79,6 @@ void Game::tearDownScripts()
 {
     if (!m_scriptLibrary)
         return;
-#ifndef NDEBUG
-    ScriptCallbackScope scope(m_inScriptCallback);
-#endif
     for (Entity entity : m_rootScene.ecsRegistry() | ECSView<ScriptComponent>() | MakeEntity{}) {
         auto& script = entity.get<ScriptComponent>();
         assert(script.instance);
@@ -106,9 +89,6 @@ void Game::tearDownScripts()
 
 void Game::setRootScene(std::string_view name)
 {
-#ifndef NDEBUG
-    assert(!m_inScriptCallback);
-#endif
     tearDownScripts();
     m_inputContext.clearAllInputCallbacks();
     replaceRoot(name);
@@ -117,18 +97,12 @@ void Game::setRootScene(std::string_view name)
 
 EntityIDMap Game::insertScene(std::string_view name, std::optional<EntityID> parent)
 {
-#ifndef NDEBUG
-    assert(!m_inScriptCallback);
-#endif
     auto source = std::ranges::find_if(m_scenes, [&](const Scene& scene) { return scene.name() == name; });
     assert(source != m_scenes.end());
     auto ids = m_rootScene.insert(*source, parent);
-    auto completions = loadSceneAssets(m_rootScene, *m_assetManager, ids);
-    m_pendingLoads.insert(m_pendingLoads.end(), completions.begin(), completions.end());
+    const auto insertedIds = ids | std::views::values | std::ranges::to<std::vector>();
+    loadEntityAssets(m_rootScene.ecsRegistry(), *m_assetManager, std::span<const EntityID>(insertedIds));
     if (m_scriptLibrary) {
-#ifndef NDEBUG
-        ScriptCallbackScope scope(m_inScriptCallback);
-#endif
         for (const auto& [original, id] : ids) {
             (void)original;
             Entity entity{&m_rootScene.ecsRegistry(), id};
@@ -141,18 +115,6 @@ EntityIDMap Game::insertScene(std::string_view name, std::optional<EntityID> par
 
 void Game::update()
 {
-#ifndef NDEBUG
-    assert(!m_inScriptCallback);
-#endif
-    std::erase_if(m_pendingLoads, [](auto& future) {
-        if (future.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            return false;
-        future.get();
-        return true;
-    });
-#ifndef NDEBUG
-    ScriptCallbackScope scope(m_inScriptCallback);
-#endif
     for (auto [script] : m_rootScene.ecsRegistry() | ECSView<ScriptComponent>()) {
         if (script.instance)
             script.instance->onUpdate();

@@ -137,7 +137,7 @@ void importDroppedGltf(const std::filesystem::path& path, GE::AssetManager& asse
                 .index = *node.meshIndex
             };
             const GE::AssetID meshAssetId = assetManager.assetId(GE::VAssetLocation(meshLocation));
-            entity.emplace<GE::MeshComponent>(GE::AssetHandle{meshAssetId, assetManager.load(meshAssetId)});
+            entity.emplace<GE::MeshComponent>(GE::AssetHandle{meshAssetId, GE::AssetLease(&assetManager, meshAssetId)});
         }
 
         for (std::size_t childNodeIndex : node.children)
@@ -278,6 +278,12 @@ void Editor::renderImgui()
                 if (isGltfPath(path))
                     importDroppedGltf(path, assetManager(), *m_editedScene);
             }
+            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("scene_dnd");
+                payload && payload->IsDelivery() && m_game.has_value() == false && m_editedScene.has_value())
+            {
+                assert(payload->DataSize > 0);
+                insertScene(std::string_view(static_cast<const char*>(payload->Data), static_cast<std::size_t>(payload->DataSize - 1)));
+            }
             ImGui::EndDragDropTarget();
         }
 
@@ -336,8 +342,7 @@ void Editor::renderImgui()
     {
         assert(m_editedScene.has_value());
         ImGui::BeginDisabled(m_game.has_value());
-        if (auto drop = renderSceneGraph(*m_editedScene, m_selectedEntity, assetManager()))
-            insertScene(drop->name, drop->parent);
+        renderSceneGraph(*m_editedScene, m_selectedEntity, assetManager());
         ImGui::EndDisabled();
     }
     ImGui::End();
@@ -425,7 +430,7 @@ void Editor::renderImgui()
         ImGui::SetNextWindowSize(ImVec2(viewport->Size.x * 0.65f, viewport->Size.y * 0.45f), ImGuiCond_FirstUseEver);
 
         if (ImGui::Begin("Asset manager", &assetManagerWindowOpen))
-            renderAssetManagerDebugWindow(assetManager(), m_debugAssetLeases);
+            renderAssetManagerDebugWindow(assetManager());
         ImGui::End();
     }
 
@@ -464,7 +469,7 @@ void Editor::renderImgui()
                         m_selectedEntity->emplace<ComponentT>();
                         if constexpr (std::same_as<ComponentT, GE::MeshComponent>) {
                             auto& mesh = m_selectedEntity->get<GE::MeshComponent>().mesh;
-                            mesh.lease = assetManager().load(mesh.id);
+                            mesh.lease = GE::AssetLease(&assetManager(), mesh.id);
                         }
                     }
                 });

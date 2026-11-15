@@ -53,7 +53,7 @@ void reparentKeepingWorldTransform(GE::Entity& entity, std::optional<GE::Entity>
     entity.updateTransformHierarchy();
 }
 
-bool sceneGrapRow(GE::Entity& entity, GE::Scene& scene, std::optional<GE::Entity>& selectedEntity, std::optional<SceneDrop>& sceneDrop)
+bool sceneGrapRow(GE::Entity& entity, GE::Scene& scene, std::optional<GE::Entity>& selectedEntity)
 {
     ZoneScoped;
     bool node_open = false;
@@ -86,10 +86,6 @@ bool sceneGrapRow(GE::Entity& entity, GE::Scene& scene, std::optional<GE::Entity
             GE::Entity& droped = *reinterpret_cast<GE::Entity*>(payload->Data); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
             if (droped != entity && droped.isParentOf(entity) == false)
                 reparentKeepingWorldTransform(droped, entity);
-        }
-        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("scene_dnd"); payload && payload->IsDelivery()) {
-            assert(payload->DataSize > 0);
-            sceneDrop = SceneDrop{std::string(static_cast<const char*>(payload->Data), payload->DataSize - 1), entity.entityId};
         }
         ImGui::EndDragDropTarget();
     }
@@ -137,7 +133,7 @@ bool sceneGrapRow(GE::Entity& entity, GE::Scene& scene, std::optional<GE::Entity
     if (node_open && entity.hasChild())
     {
         for (auto& child : entity.children()) {
-            if (sceneGrapRow(child, scene, selectedEntity, sceneDrop))
+            if (sceneGrapRow(child, scene, selectedEntity))
                 ImGui::TreePop();
         }
     }
@@ -147,10 +143,9 @@ bool sceneGrapRow(GE::Entity& entity, GE::Scene& scene, std::optional<GE::Entity
 
 } // namespace
 
-std::optional<SceneDrop> renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selectedEntity, GE::AssetManager& assetManager)
+void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selectedEntity, GE::AssetManager& assetManager)
 {
     ZoneScoped;
-    std::optional<SceneDrop> sceneDrop;
     if (ImGui::BeginChild("scene_graph_child"))
     {
         TracyCZoneN(TracyCZoneN_a, "build_root_entities", true);
@@ -162,7 +157,7 @@ std::optional<SceneDrop> renderSceneGraph(GE::Scene& editedScene, std::optional<
 
         TracyCZoneN(TracyCZoneN_b, "render_graph_rows", true);
         for (auto entity : rootEntities) {
-            if (sceneGrapRow(entity, editedScene, selectedEntity, sceneDrop))
+            if (sceneGrapRow(entity, editedScene, selectedEntity))
                 ImGui::TreePop();
         }
         TracyCZoneEnd(TracyCZoneN_b);
@@ -173,7 +168,7 @@ std::optional<SceneDrop> renderSceneGraph(GE::Scene& editedScene, std::optional<
                 {"Add/Cube", [&] {
                     GE::Entity newEntity = editedScene.newEntity("cube");
                     newEntity.emplace<GE::TransformComponent>();
-                    newEntity.emplace<GE::MeshComponent>(GE::AssetHandle{GE::BUILT_IN_CUBE_ID, assetManager.load(GE::BUILT_IN_CUBE_ID)});
+                    newEntity.emplace<GE::MeshComponent>(GE::AssetHandle{GE::BUILT_IN_CUBE_ID, GE::AssetLease(&assetManager, GE::BUILT_IN_CUBE_ID)});
                     selectedEntity = newEntity;
                 }},
                 {"Add/Light", [&] {
@@ -201,13 +196,8 @@ std::optional<SceneDrop> renderSceneGraph(GE::Scene& editedScene, std::optional<
             if (droped.parent())
                 reparentKeepingWorldTransform(droped, std::nullopt);
         }
-        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("scene_dnd"); payload && payload->IsDelivery()) {
-            assert(payload->DataSize > 0);
-            sceneDrop = SceneDrop{std::string(static_cast<const char*>(payload->Data), payload->DataSize - 1), std::nullopt};
-        }
         ImGui::EndDragDropTarget();
     }
-    return sceneDrop;
 }
 
 }

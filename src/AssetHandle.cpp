@@ -6,18 +6,18 @@
 namespace GE
 {
 
-AssetLease::AssetLease(AssetManager* manager, AssetID id, std::shared_future<void> completion)
-    : m_manager(manager), m_id(id), m_completion(std::move(completion))
+AssetLease::AssetLease(AssetManager* manager, AssetID id)
+    : m_manager(manager), m_id(id)
 {
     assert(m_manager);
-    assert(m_completion.valid());
+    m_completion = m_manager->loadAsset(m_id);
 }
 
 AssetLease::AssetLease(const AssetLease& other)
-    : m_manager(other.m_manager), m_id(other.m_id), m_completion(other.m_completion)
+    : m_manager(other.m_manager), m_id(other.m_id)
 {
     if (m_manager)
-        m_manager->retain(m_id);
+        m_completion = m_manager->loadAsset(m_id);
 }
 
 AssetLease::AssetLease(AssetLease&& other) noexcept

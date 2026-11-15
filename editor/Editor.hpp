@@ -28,7 +28,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
-#include <map>
 #include <span>
 #include <string>
 #include <string_view>
@@ -68,7 +67,7 @@ private:
     void processDropedFiles();
     void renderImgui();
     void syncEditedScene();
-    void insertScene(std::string_view, std::optional<GE::EntityID> parent = std::nullopt);
+    void insertScene(std::string_view);
 
     std::unique_ptr<void, std::function<void(void*)>> m_imguiGuard;
 
@@ -92,7 +91,6 @@ private:
     std::optional<GE::Entity> m_selectedEntity;
 
     std::optional<GE::Game> m_game;
-    std::map<GE::AssetID, std::vector<GE::AssetLease>> m_debugAssetLeases;
 
     std::pair<uint32_t, uint32_t> m_viewportSize = {0, 0};
     std::optional<std::pair<uint32_t, uint32_t>> m_viewportReadbackRequest;

@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <bit>
 #include <cassert>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -171,8 +172,12 @@ void TexturedGeometryPass::record(FrameGraphBuilder& builder) const
     for (const auto& entity : renderableEntities)
     {
         const auto& [transform, mesh] = entity;
-        if (!assetManager.isAssetLoaded(mesh.mesh.id))
+        if (!mesh.mesh.lease)
             continue;
+        auto completion = mesh.mesh.lease.completion();
+        if (completion.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            continue;
+        completion.get();
 
         const uint64_t pickingId = nextPickingId++;
         if (m_pickingEntities)

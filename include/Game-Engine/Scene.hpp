@@ -5,6 +5,7 @@
 
 #include <future>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -45,7 +46,6 @@ auto Scene::activeCamera(this auto&& self)
     });
 }
 
-std::vector<std::shared_future<void>> loadSceneAssets(Scene&, AssetManager&);
-std::vector<std::shared_future<void>> loadSceneAssets(Scene&, AssetManager&, const EntityIDMap&);
+std::vector<std::shared_future<void>> loadEntityAssets(ECSRegistry&, AssetManager&, std::optional<std::span<const EntityID>> ids = std::nullopt);
 
 }

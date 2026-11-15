@@ -18,6 +18,7 @@ class GE_API AssetLease
 {
 public:
     AssetLease() = default;
+    AssetLease(AssetManager*, AssetID);
     AssetLease(const AssetLease&);
     AssetLease(AssetLease&&) noexcept;
 
@@ -30,9 +31,6 @@ public:
     AssetLease& operator=(AssetLease&&) noexcept;
 
 private:
-    friend class AssetManager;
-    AssetLease(AssetManager*, AssetID, std::shared_future<void>);
-
     AssetManager* m_manager = nullptr;
     AssetID m_id = 0;
     std::shared_future<void> m_completion;
@@ -41,7 +39,7 @@ private:
 struct AssetHandle
 {
     AssetID id = 0;
-    // Empty for stored definitions; an owning reference after AssetManager::load(id).
+    // Empty for stored definitions; an owning reference after acquiring an AssetLease.
     AssetLease lease;
 };
 

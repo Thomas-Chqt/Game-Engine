@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <format>
+#include <map>
 
 namespace
 {
@@ -40,7 +41,7 @@ std::string_view assetTypeName(const GE::AssetManager& assetManager, GE::AssetID
 namespace GE_Editor
 {
 
-void renderAssetManagerDebugWindow(GE::AssetManager& manager, std::map<GE::AssetID, std::vector<GE::AssetLease>>& leases)
+void renderAssetManagerDebugWindow(GE::AssetManager& manager)
 {
     ZoneScoped;
     auto assetIds = manager.assetIds();
@@ -133,12 +134,11 @@ void renderAssetManagerDebugWindow(GE::AssetManager& manager, std::map<GE::Asset
             if (ImGui::BeginPopupContextItem("asset_context_menu"))
             {
                 if (ImGui::MenuItem("Load"))
-                    leases[asset.assetId].push_back(manager.load(asset.assetId));
+                    manager.loadAsset(asset.assetId);
 
-                auto it = leases.find(asset.assetId);
-                ImGui::BeginDisabled(it == leases.end() || it->second.empty());
+                ImGui::BeginDisabled(asset.loadCount == 0);
                 if (ImGui::MenuItem("Unload"))
-                    it->second.pop_back();
+                    manager.unloadAsset(asset.assetId);
                 ImGui::EndDisabled();
 
                 ImGui::EndPopup();

@@ -170,7 +170,7 @@ void componentEditWidget<GE::MeshComponent>(GE::Entity entity, [[maybe_unused]] 
         {
             const bool is_selected = (assetId == mesh.mesh.id);
             if (ImGui::Selectable(assetManager.assetName(assetId).data(), is_selected)) { // NOLINT(bugprone-suspicious-stringview-data-usage)
-                mesh.mesh = {assetId, assetManager.load(assetId)};
+                mesh.mesh = {assetId, GE::AssetLease(&assetManager, assetId)};
             }
             if (is_selected)
                 ImGui::SetItemDefaultFocus();
@@ -184,10 +184,11 @@ void componentEditWidget<GE::MeshComponent>(GE::Entity entity, [[maybe_unused]] 
         {
             assert(payload->DataSize > 0);
             std::filesystem::path path = std::string_view(static_cast<const char*>(payload->Data), static_cast<std::size_t>(payload->DataSize - 1));
-            GE::AssetID id = assetManager.registerAsset<GE::Mesh>(path.stem().string(), path);
+            assetManager.importGltf(path);
+            const GE::AssetID id = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{path, 0}));
             if (mesh.mesh.id != id)
             {
-                mesh.mesh = {id, assetManager.load(id)};
+                mesh.mesh = {id, GE::AssetLease(&assetManager, id)};
             }
         }
         ImGui::EndDragDropTarget();

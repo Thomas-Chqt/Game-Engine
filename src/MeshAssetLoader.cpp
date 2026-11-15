@@ -161,7 +161,7 @@ std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const AssetLocation<Mesh>& locatio
             })),
             .material = assetDependency(dependencies, primitive.materialIndex
                 ? m_assetManager->assetId(VAssetLocation(AssetLocation<Material>{location.containerPath, *primitive.materialIndex}))
-                : m_assetManager->defaultMaterial()),
+                : BUILT_IN_DEFAULT_MATERIAL_ID),
         });
     }
     commandBuffer.endBlitPass();
@@ -183,7 +183,7 @@ std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const BuiltInMesh& builtInMesh, gf
                 .name = "built_in_cube_submesh",
                 .vertexBuffer = newDeviceLocalBuffer(*m_device, commandBuffer, gfx::BufferUsage::vertexBuffer, cubeVertices),
                 .indexBuffer = newDeviceLocalBuffer(*m_device, commandBuffer, gfx::BufferUsage::indexBuffer, cubeIndices),
-                .material = assetDependency(dependencies, m_assetManager->defaultMaterial())
+                .material = assetDependency(dependencies, BUILT_IN_DEFAULT_MATERIAL_ID)
             }}
         });
         commandBuffer.endBlitPass();

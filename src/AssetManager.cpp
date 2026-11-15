@@ -90,37 +90,23 @@ void AssetManager::registerBuiltIns()
     );
     assert(builtInNormalTextureId == BUILT_IN_NORMAL_TEXTURE_ID);
 
+    [[maybe_unused]] const AssetID builtInDefaultMaterialId = registerAsset<Material>(
+        BUILT_IN_DEFAULT_MATERIAL_ID,
+        "built_in_default_material",
+        std::nullopt,
+        std::array{BUILT_IN_WHITE_TEXTURE_ID, BUILT_IN_NORMAL_TEXTURE_ID},
+        AssetLoader<Material>(m_device, this, BuiltInMaterial::defaultMaterial)
+    );
+    assert(builtInDefaultMaterialId == BUILT_IN_DEFAULT_MATERIAL_ID);
+
     [[maybe_unused]] const AssetID builtInCubeId = registerAsset<Mesh>(
         BUILT_IN_CUBE_ID,
         "build_in_cube",
         std::nullopt,
-        std::array<AssetID, 0>{},
+        std::array{BUILT_IN_DEFAULT_MATERIAL_ID},
         AssetLoader<Mesh>(m_device, this, BuiltInMesh::cube)
     );
     assert(builtInCubeId == BUILT_IN_CUBE_ID);
-}
-
-AssetID AssetManager::defaultMaterial()
-{
-    std::scoped_lock lock(m_registeredAssetsMutex);
-    if (!m_defaultMaterial) {
-        m_defaultMaterial = registerAsset<Material>(std::nullopt, "built_in_default_material", std::nullopt,
-            std::array{BUILT_IN_WHITE_TEXTURE_ID, BUILT_IN_NORMAL_TEXTURE_ID},
-            AssetLoader<Material>(m_device, this, BuiltInMaterial::defaultMaterial));
-        setDependencies(BUILT_IN_CUBE_ID, {*m_defaultMaterial});
-    }
-    return *m_defaultMaterial;
-}
-
-void AssetManager::setDependencies(AssetID id, const std::vector<AssetID>& dependencies)
-{
-    std::scoped_lock lock(m_registeredAssetsMutex);
-    std::visit([&](auto& record) {
-        if (record.dependentAssets != dependencies) {
-            assert(record.loadCount == 0);
-            record.dependentAssets = dependencies;
-        }
-    }, m_assetHandles.at(id));
 }
 
 void AssetManager::reset()
@@ -134,18 +120,7 @@ void AssetManager::reset()
 #endif
     m_assetHandles.clear();
     m_registeredAssets.clear();
-    m_defaultMaterial.reset();
     registerBuiltIns();
-}
-
-void AssetManager::refreshDependencies()
-{
-    const auto paths = assetContainerPaths();
-    for (const auto& path : paths) {
-        if (isGltfPath(path))
-            importGltf(path);
-    }
-    defaultMaterial();
 }
 
 void AssetManager::importGltf(const std::filesystem::path& path)
@@ -178,9 +153,8 @@ void AssetManager::importGltf(const std::filesystem::path& path)
         };
         const std::string name = material.name.empty() ? std::format("{}#material{}", path.stem().string(), index) : std::string(material.name);
         const auto dependencies = textures | std::ranges::to<std::vector>();
-        const AssetID id = registerAsset(std::nullopt, name,
+        registerAsset(std::nullopt, name,
             VAssetLocation(AssetLocation<Material>{path, index++}), dependencies);
-        setDependencies(id, dependencies);
     }
 
     for (std::size_t index = 0; const auto& mesh : asset.meshes) {
@@ -188,28 +162,13 @@ void AssetManager::importGltf(const std::filesystem::path& path)
         for (const auto& primitive : mesh.primitives) {
             materials.insert(primitive.materialIndex
                 ? assetId(VAssetLocation(AssetLocation<Material>{path, *primitive.materialIndex}))
-                : defaultMaterial());
+                : BUILT_IN_DEFAULT_MATERIAL_ID);
         }
         const std::string name = mesh.name.empty() ? std::format("{}#mesh{}", path.stem().string(), index) : std::string(mesh.name);
         const auto dependencies = materials | std::ranges::to<std::vector>();
-        const AssetID id = registerAsset(std::nullopt, name,
+        registerAsset(std::nullopt, name,
             VAssetLocation(AssetLocation<Mesh>{path, index++}), dependencies);
-        setDependencies(id, dependencies);
     }
-}
-
-AssetLease AssetManager::load(AssetID id)
-{
-    return AssetLease(this, id, loadAsset(id));
-}
-
-void AssetManager::retain(AssetID id)
-{
-    std::scoped_lock lock(m_registeredAssetsMutex);
-    std::visit([](auto& record) {
-        assert(record.loadCount > 0);
-        ++record.loadCount;
-    }, m_assetHandles.at(id));
 }
 
 std::shared_future<void> AssetManager::loadAsset(AssetID assetId)
@@ -310,13 +269,13 @@ std::string_view AssetManager::assetName(AssetID assetId) const
     }, vHandle);
 }
 
-std::vector<AssetID> AssetManager::assetDependencies(AssetID assetId) const
+std::span<const AssetID> AssetManager::assetDependencies(AssetID assetId) const
 {
     std::scoped_lock lock(m_registeredAssetsMutex);
     assert(isValidAssetId(assetId));
     const VAssetHandle& vHandle = m_assetHandles.at(assetId);
 
-    return std::visit([]<ManagableAsset T>(const AssetRecord<T>& handle) -> std::vector<AssetID> {
+    return std::visit([]<ManagableAsset T>(const AssetRecord<T>& handle) -> std::span<const AssetID> {
         return handle.dependentAssets;
     }, vHandle);
 }
