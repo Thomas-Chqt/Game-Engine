@@ -119,9 +119,9 @@ struct basic_entity
     {
         glm::mat4 worldTransform = parentTransform;
         if (self.template has<TransformComponent>()) {
-            auto& transform = self.template get<TransformComponent>();
-            transform.worldTransform = parentTransform * transform.localTransform();
-            worldTransform = transform.worldTransform;
+            TransformComponent& transformComponent = self.template get<TransformComponent>();
+            transformComponent.worldTransform = parentTransform * transformComponent.localTransform();
+            worldTransform = transformComponent.worldTransform;
         }
         for (std::optional<Entity> child = self.firstChild(); child; child = child->nextChild())
             child->updateTransformHierarchy(worldTransform);

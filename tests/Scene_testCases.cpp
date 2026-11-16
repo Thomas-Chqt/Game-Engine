@@ -17,13 +17,13 @@ TEST(SceneTest, insertionRemapsHierarchyAndAttachesRootsWithoutChangingLocalTran
     auto camera = source.newEntity("camera");
     camera.emplace<GE::CameraComponent>();
     source.setActiveCamera(camera.entityId);
-    source.updateTransforms();
+    root.updateTransformHierarchy();
 
     GE::Scene destination("destination");
     auto parent = destination.newEntity("parent");
     parent.emplace<GE::TransformComponent>().position = {10.0f, 0.0f, 0.0f};
     destination.setActiveCamera(parent.entityId);
-    destination.updateTransforms();
+    parent.updateTransformHierarchy();
     const auto ids = destination.insert(source, parent.entityId);
     ASSERT_EQ(ids.size(), 3u);
     EXPECT_EQ(destination.ecsRegistry().entityCount(), 4u);
@@ -74,7 +74,7 @@ TEST(SceneTest, transformsPassThroughNodesWithoutTransformComponents)
     ancestor.emplace<GE::TransformComponent>().position = {10.0f, 0.0f, 0.0f};
     auto parent = destination.newEntity("parent");
     ancestor.addChild(parent);
-    destination.updateTransforms();
+    ancestor.updateTransformHierarchy();
     const auto ids = destination.insert(source, parent.entityId);
     GE::Entity copy{&destination.ecsRegistry(), ids.at(child.entityId)};
     EXPECT_EQ(glm::vec3(copy.worldTransform()[3]), glm::vec3(10.0f, 3.0f, 0.0f));

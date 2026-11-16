@@ -43,6 +43,23 @@ void setupScript(Game& game, Entity entity, const ScriptLibrary& scriptLibrary)
     scriptComponent.instance->setup(entity, game);
 }
 
+void setupSceneScripts(Game& game, Scene& scene, const ScriptLibrary& scriptLibrary)
+{
+    for (Entity entity : scene.ecsRegistry() | ECSView<ScriptComponent>() | std::views::transform([&](auto id) { return Entity{ &scene.ecsRegistry(), id }; }))
+        setupScript(game, entity, scriptLibrary);
+}
+
+void tearDownSceneScripts(Game& game, Scene& scene)
+{
+    for (Entity entity : scene.ecsRegistry() | ECSView<ScriptComponent>() | std::views::transform([&](auto id) { return Entity{ &scene.ecsRegistry(), id }; }))
+    {
+        ScriptComponent& scriptComponent = entity.get<ScriptComponent>();
+        assert(scriptComponent.instance);
+        scriptComponent.instance->teardown(entity, game);
+        scriptComponent.instance.reset();
+    }
+}
+
 }
 
 Game::Game(const Descriptor& desc)
@@ -52,53 +69,39 @@ Game::Game(const Descriptor& desc)
 {
     assert(m_assetManager);
     for (const auto& scene : desc.scenes)
-        m_scenes.push_back(scene.snapshot());
+        m_sceneDescriptors.push_back(scene.snapshot());
+    std::ranges::sort(m_sceneDescriptors, std::ranges::less{}, &Scene::name);
+
     for (auto& future : replaceRoot(desc.startSceneName))
         future.get();
-    setupScripts();
+    if (m_scriptLibrary)
+        setupSceneScripts(*this, m_rootScene, *m_scriptLibrary);
 }
 
 std::vector<std::shared_future<void>> Game::replaceRoot(std::string_view name)
 {
-    auto it = std::ranges::find_if(m_scenes, [&](const Scene& scene) { return scene.name() == name; });
-    assert(it != m_scenes.end());
-    m_rootScene = it->snapshot();
-    m_rootScene.updateTransforms();
+    auto descriptorIt = std::ranges::lower_bound(m_sceneDescriptors, name, std::ranges::less{}, &Scene::name);
+    assert(descriptorIt != m_sceneDescriptors.end());
+    assert(descriptorIt->name() == name);
+    m_rootScene = descriptorIt->snapshot();
     return loadEntityAssets(m_rootScene.ecsRegistry(), *m_assetManager);
-}
-
-void Game::setupScripts()
-{
-    if (!m_scriptLibrary)
-        return;
-    for (Entity entity : m_rootScene.ecsRegistry() | ECSView<ScriptComponent>() | MakeEntity{})
-        setupScript(*this, entity, *m_scriptLibrary);
-}
-
-void Game::tearDownScripts()
-{
-    if (!m_scriptLibrary)
-        return;
-    for (Entity entity : m_rootScene.ecsRegistry() | ECSView<ScriptComponent>() | MakeEntity{}) {
-        auto& script = entity.get<ScriptComponent>();
-        assert(script.instance);
-        script.instance->teardown(entity, *this);
-        script.instance.reset();
-    }
 }
 
 void Game::setRootScene(std::string_view name)
 {
-    tearDownScripts();
+    if (m_scriptLibrary)
+        tearDownSceneScripts(*this, m_rootScene);
     m_inputContext.clearAllInputCallbacks();
     replaceRoot(name);
-    setupScripts();
+    if (m_scriptLibrary)
+        setupSceneScripts(*this, m_rootScene, *m_scriptLibrary);
 }
 
 EntityIDMap Game::insertScene(std::string_view name, std::optional<EntityID> parent)
 {
-    auto source = std::ranges::find_if(m_scenes, [&](const Scene& scene) { return scene.name() == name; });
-    assert(source != m_scenes.end());
+    auto source = std::ranges::lower_bound(m_sceneDescriptors, name, std::ranges::less{}, &Scene::name);
+    assert(source != m_sceneDescriptors.end());
+    assert(source->name() == name);
     auto ids = m_rootScene.insert(*source, parent);
     const auto insertedIds = ids | std::views::values | std::ranges::to<std::vector>();
     loadEntityAssets(m_rootScene.ecsRegistry(), *m_assetManager, std::span<const EntityID>(insertedIds));
@@ -113,17 +116,10 @@ EntityIDMap Game::insertScene(std::string_view name, std::optional<EntityID> par
     return ids;
 }
 
-void Game::update()
-{
-    for (auto [script] : m_rootScene.ecsRegistry() | ECSView<ScriptComponent>()) {
-        if (script.instance)
-            script.instance->onUpdate();
-    }
-}
-
 Game::~Game()
 {
-    tearDownScripts();
+    if (m_scriptLibrary)
+        tearDownSceneScripts(*this, m_rootScene);
     m_inputContext.clearAllInputCallbacks();
 }
 

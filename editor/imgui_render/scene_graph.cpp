@@ -53,7 +53,7 @@ void reparentKeepingWorldTransform(GE::Entity& entity, std::optional<GE::Entity>
     entity.updateTransformHierarchy();
 }
 
-bool sceneGrapRow(GE::Entity& entity, GE::Scene& scene, std::optional<GE::Entity>& selectedEntity)
+bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity)
 {
     ZoneScoped;
     bool node_open = false;
@@ -99,21 +99,17 @@ bool sceneGrapRow(GE::Entity& entity, GE::Scene& scene, std::optional<GE::Entity
             {"Delete", [&] {
                 if (selectedEntity && entity == *selectedEntity)
                     selectedEntity = std::nullopt;
-                if (scene.activeCamera() == entity)
-                    scene.setActiveCamera(std::nullopt);
                 entity.destroy();
                 destroyed = true;
             }},
         };
         if (entity.hasChild()) {
             items.emplace_back("Delete all", [&] {
-                auto cascadeDestroy = [&selectedEntity, &scene](this auto&& self, GE::Entity entity) -> void {
+                auto cascadeDestroy = [&selectedEntity](this auto&& self, GE::Entity entity) -> void {
                     for (auto& child : entity.children())
                         self(child);
                     if (selectedEntity && entity == *selectedEntity)
                         selectedEntity = std::nullopt;
-                    if (scene.activeCamera() == entity)
-                        scene.setActiveCamera(std::nullopt);
                     entity.destroy();
                 };
                 cascadeDestroy(entity);
@@ -132,7 +128,7 @@ bool sceneGrapRow(GE::Entity& entity, GE::Scene& scene, std::optional<GE::Entity
     if (node_open && entity.hasChild())
     {
         for (auto& child : entity.children()) {
-            if (sceneGrapRow(child, scene, selectedEntity))
+            if (sceneGrapRow(child, selectedEntity))
                 ImGui::TreePop();
         }
     }
@@ -156,7 +152,7 @@ void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selecte
 
         TracyCZoneN(TracyCZoneN_b, "render_graph_rows", true);
         for (auto entity : rootEntities) {
-            if (sceneGrapRow(entity, editedScene, selectedEntity))
+            if (sceneGrapRow(entity, selectedEntity))
                 ImGui::TreePop();
         }
         TracyCZoneEnd(TracyCZoneN_b);
@@ -188,8 +184,8 @@ void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selecte
             }));
             ImGui::EndPopup();
         }
+        ImGui::EndChild();
     }
-    ImGui::EndChild();
     if (ImGui::BeginDragDropTarget())
     {
         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("dnd_entity"); payload && payload->IsDelivery()) {

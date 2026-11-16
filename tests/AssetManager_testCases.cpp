@@ -21,7 +21,6 @@
 #include "Game-Engine/TextureAssetLoader.hpp"
 #include "../src/TextureTable.hpp"
 #include "../editor/yaml_convert/convert_project.hpp"
-#include "scriptLib/TestScript.hpp"
 
 #include <Graphics/Buffer.hpp>
 #include <Graphics/CommandBuffer.hpp>
@@ -694,7 +693,7 @@ TEST_F(AssetManagerMockDeviceTest, rendererDestroysUnresolvedReadbacksOnShutdown
     EXPECT_THROW(static_cast<void>(future.get()), std::future_error);
 }
 
-GE::Scene makeScene(
+GE::Scene makeSceneDescriptor(
     std::string name,
     std::initializer_list<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>> entities = {},
     std::optional<GE::EntityID> activeCameraId = std::nullopt)
@@ -1617,7 +1616,7 @@ const auto sceneEntity2 = *GE::EntityID::from_string("00000000-0000-4000-8000-00
 TEST_F(AssetManagerMockDeviceTest, activeCameraCanBeAbsentSetAndCleared)
 {
     GE::AssetManager assetManager(&m_device, &m_threadPool);
-    GE::Scene scene = makeScene("scene");
+    GE::Scene scene = makeSceneDescriptor("scene");
     EXPECT_FALSE(scene.activeCamera().has_value());
 
     const auto camera = scene.newEntity("camera");
@@ -1636,7 +1635,7 @@ TEST_F(AssetManagerMockDeviceTest, activeCameraCanBeAbsentSetAndCleared)
 TEST_F(AssetManagerMockDeviceTest, loadingSceneAssetsAcquiresMeshLeases)
 {
     GE::AssetManager assetManager(&m_device, &m_threadPool);
-    GE::Scene scene = makeScene("test_scene", {
+    GE::Scene scene = makeSceneDescriptor("test_scene", {
         { sceneEntity1, { GE::MeshComponent{GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID}} } }
     });
     for (auto& completion : GE::loadEntityAssets(scene.ecsRegistry(), assetManager))
@@ -1651,7 +1650,7 @@ TEST_F(AssetManagerMockDeviceTest, sceneDestructionReleasesMeshLeases)
 {
     GE::AssetManager assetManager(&m_device, &m_threadPool);
     {
-        GE::Scene scene = makeScene("test_scene", {
+        GE::Scene scene = makeSceneDescriptor("test_scene", {
             { sceneEntity1, { GE::MeshComponent{GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID}} } }
         });
         for (auto& completion : GE::loadEntityAssets(scene.ecsRegistry(), assetManager))
@@ -1669,7 +1668,7 @@ TEST_F(AssetManagerMockDeviceTest, sceneDestructionReleasesMeshLeases)
 TEST_F(AssetManagerMockDeviceTest, loadingSceneAssetsCountsDuplicateMeshReferences)
 {
     GE::AssetManager assetManager(&m_device, &m_threadPool);
-    GE::Scene scene = makeScene("test_scene", {
+    GE::Scene scene = makeSceneDescriptor("test_scene", {
         { sceneEntity1, { GE::MeshComponent{GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID}} } },
         { sceneEntity2, { GE::MeshComponent{GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID}} } }
     });
@@ -1697,7 +1696,7 @@ TEST_F(AssetManagerMockDeviceTest, sceneLoadsPreRegisteredMeshAssetsByExplicitId
         GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{meshPath, 0}),
         std::array{materialAssetId}
     );
-    GE::Scene scene = makeScene("scene", {
+    GE::Scene scene = makeSceneDescriptor("scene", {
         { sceneEntity1, { GE::MeshComponent{GE::AssetHandle{.id = meshAssetId}} } }
     });
     for (auto& completion : GE::loadEntityAssets(scene.ecsRegistry(), assetManager))
@@ -1721,8 +1720,8 @@ TEST_F(AssetManagerMockDeviceTest, gameInsertsSceneWithoutReplacingRoot)
         .assetManager = &assetManager,
         .inputContext = {},
         .scenes = {
-            makeScene("first"),
-            makeScene("second", {
+            makeSceneDescriptor("first"),
+            makeSceneDescriptor("second", {
                 { sceneEntity2, { GE::MeshComponent{GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID}} } }
             })
         },
@@ -1748,10 +1747,10 @@ TEST_F(AssetManagerMockDeviceTest, gameRootReplacementReleasesPreviousAssets)
         .assetManager = &assetManager,
         .inputContext = {},
         .scenes = {
-            makeScene("first", {
+            makeSceneDescriptor("first", {
                 { sceneEntity1, { GE::MeshComponent{GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID}} } }
             }),
-            makeScene("second")
+            makeSceneDescriptor("second")
         },
         .startSceneName = "first",
         .scriptLibrary = nullptr
@@ -1769,52 +1768,47 @@ TEST_F(AssetManagerMockDeviceTest, gameRootReplacementReleasesPreviousAssets)
     EXPECT_EQ(assetManager.assetLoadCount(GE::BUILT_IN_CUBE_ID), 0u);
 }
 
-TEST_F(AssetManagerMockDeviceTest, gameCompositionRunsScriptLifecycleOnIndependentInstances)
+TEST_F(AssetManagerMockDeviceTest, gameCompositionCreatesAndReleasesIndependentScriptInstances)
 {
     GE::AssetManager assetManager(&m_device, &m_threadPool);
     GE::ScriptLibrary scriptLibrary(GE_TEST_SCRIPT_LIB);
-    std::shared_ptr<TestScript> finalInstance;
+    std::weak_ptr<GE::Script> finalInstance;
     {
         GE::Game game(GE::Game::Descriptor{
             .assetManager = &assetManager,
             .inputContext = {},
             .scenes = {
-                makeScene("first", {{sceneEntity1, {
+                makeSceneDescriptor("first", {{sceneEntity1, {
                     GE::TransformComponent{},
                     GE::ScriptComponent{.name = "TestScript", .parameters = {{"speed", 7.0f}}}
                 }}}),
-                makeScene("second")
+                makeSceneDescriptor("second")
             },
             .startSceneName = "first",
             .scriptLibrary = &scriptLibrary
         });
-        auto first = std::static_pointer_cast<TestScript>(game.rootScene().ecsRegistry().get<GE::ScriptComponent>(sceneEntity1).instance);
+        auto first = game.rootScene().ecsRegistry().get<GE::ScriptComponent>(sceneEntity1).instance;
+        ASSERT_NE(first, nullptr);
+        std::weak_ptr<GE::Script> firstInstance = first;
         game.inputContext().addInput("action", GE::ActionInput{});
-        game.inputContext().setInputCallback<GE::ActionInput>("action", [first] {});
-        EXPECT_TRUE(first->wasSetup);
-        EXPECT_EQ(first->setupCount, 1);
-        game.update();
-        EXPECT_EQ(first->updateCount, 1);
+        game.inputContext().setInputCallback<GE::ActionInput>("action", [] {});
         const auto ids = game.insertScene("first");
-        auto inserted = std::static_pointer_cast<TestScript>(game.rootScene().ecsRegistry().get<GE::ScriptComponent>(ids.at(sceneEntity1)).instance);
+        auto inserted = game.rootScene().ecsRegistry().get<GE::ScriptComponent>(ids.at(sceneEntity1)).instance;
+        ASSERT_NE(inserted, nullptr);
         EXPECT_NE(first, inserted);
-        EXPECT_EQ(first->setupCount, 1);
-        EXPECT_TRUE(inserted->wasSetup);
-        EXPECT_EQ(inserted->setupCount, 1);
-        game.update();
-        EXPECT_EQ(first->updateCount, 2);
-        EXPECT_EQ(inserted->updateCount, 1);
+        std::weak_ptr<GE::Script> insertedInstance = inserted;
+        first.reset();
+        inserted.reset();
         game.setRootScene("second");
         EXPECT_FALSE(std::get<GE::ActionInput>(game.inputContext().inputs().at("action")).callback);
-        EXPECT_EQ(first->teardownCount, 1);
-        EXPECT_EQ(inserted->teardownCount, 1);
+        EXPECT_TRUE(firstInstance.expired());
+        EXPECT_TRUE(insertedInstance.expired());
         EXPECT_EQ(game.rootScene().name(), "second");
         game.setRootScene("first");
-        finalInstance = std::static_pointer_cast<TestScript>(game.rootScene().ecsRegistry().get<GE::ScriptComponent>(sceneEntity1).instance);
-        EXPECT_NE(finalInstance, first);
-        EXPECT_TRUE(finalInstance->wasSetup);
+        finalInstance = game.rootScene().ecsRegistry().get<GE::ScriptComponent>(sceneEntity1).instance;
+        EXPECT_FALSE(finalInstance.expired());
     }
-    EXPECT_EQ(finalInstance->teardownCount, 1);
+    EXPECT_TRUE(finalInstance.expired());
 }
 
 TEST_F(AssetManagerMockDeviceTest, leaseCopiesRetainAndMovesTransferOwnership)
@@ -1956,21 +1950,6 @@ TEST_F(AssetManagerMockDeviceTest, defaultMaterialsBelongToTheirOwnManager)
     firstLease = {};
     EXPECT_FALSE(first.isAssetLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
     EXPECT_TRUE(second.isAssetLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
-}
-
-TEST_F(AssetManagerMockDeviceTest, resetClearsProjectAssetsAndRegistersBuiltIns)
-{
-    GE::AssetManager assets(&m_device, &m_threadPool);
-    const auto id = assets.registerAsset<gfx::Texture>("texture", dummyTexturePath());
-    {
-        GE::AssetLease lease(&assets, id);
-        lease.completion().get();
-    }
-    assets.reset();
-    EXPECT_FALSE(assets.isValidAssetId(id));
-    EXPECT_TRUE(assets.assetTypeIs<GE::Material>(GE::BUILT_IN_DEFAULT_MATERIAL_ID));
-    GE::AssetLease cube(&assets, GE::BUILT_IN_CUBE_ID);
-    EXPECT_NO_THROW(cube.completion().get());
 }
 
 TEST_F(AssetManagerMockDeviceTest, archetypeChangesTransferMeshLeasesWithoutChangingCounts)

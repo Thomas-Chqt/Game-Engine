@@ -11,7 +11,7 @@
 #define COMPONENTS_HPP
 
 #include "Game-Engine/Export.hpp"
-#include "Game-Engine/AssetHandle.hpp"
+#include "Game-Engine/AssetManager.hpp"
 #include "Game-Engine/TypeList.hpp"
 #include "Game-Engine/EntityID.hpp"
 #include "Game-Engine/ScriptValues.hpp"

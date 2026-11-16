@@ -16,6 +16,7 @@
 #include "Game-Engine/ScriptLibrary.hpp"
 
 #include <future>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -47,20 +48,17 @@ public:
     // Structural scene changes from script callbacks are currently unsupported (UB).
     void setRootScene(std::string_view name);
     EntityIDMap insertScene(std::string_view name, std::optional<EntityID> parent = std::nullopt);
-    void update();
 
     ~Game();
 
 private:
     AssetManager* m_assetManager = nullptr;
     InputContext m_inputContext;
-    std::vector<Scene> m_scenes;
+    std::vector<Scene> m_sceneDescriptors;
     Scene m_rootScene;
     const ScriptLibrary* m_scriptLibrary = nullptr;
 
     std::vector<std::shared_future<void>> replaceRoot(std::string_view);
-    void setupScripts();
-    void tearDownScripts();
 
 public:
     Game& operator = (const Game&) = delete;

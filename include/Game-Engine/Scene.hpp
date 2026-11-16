@@ -3,6 +3,7 @@
 #include "Game-Engine/ECSRegistry.hpp"
 #include "Game-Engine/Entity.hpp"
 
+#include <cassert>
 #include <future>
 #include <optional>
 #include <span>
@@ -24,20 +25,25 @@ public:
     const std::string& name() const;
     void setName(const std::string&);
 
-    auto& ecsRegistry(this auto&& self) { return self.m_ecsRegistry; }
+    auto& ecsRegistry(this auto&&);
+
     auto activeCamera(this auto&& self);
     void setActiveCamera(std::optional<EntityID>);
 
     Entity newEntity(std::string_view name);
     Scene snapshot() const;
     EntityIDMap insert(const Scene&, std::optional<EntityID> parent = std::nullopt);
-    void updateTransforms();
 
 private:
     std::string m_name;
     ECSRegistry m_ecsRegistry;
     std::optional<EntityID> m_activeCameraId;
 };
+
+auto& Scene::ecsRegistry(this auto&& self)
+{
+    return self.m_ecsRegistry;
+}
 
 auto Scene::activeCamera(this auto&& self)
 {

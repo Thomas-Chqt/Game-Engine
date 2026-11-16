@@ -60,7 +60,7 @@ public:
     void startGame();
     void stopGame();
 
-    ~Editor() override;
+    ~Editor() override = default;
 
 private:
     void setPrimaryInputContext(GE::InputContext&);
@@ -83,7 +83,7 @@ private:
 
     std::vector<std::pair<std::string, GE::VInput>> m_gameInputs;
 
-    std::vector<GE::Scene> m_scenes;
+    std::vector<GE::Scene> m_sceneDescriptors;
     std::string m_startSceneName;
 
     EditorCamera m_editorCamera;

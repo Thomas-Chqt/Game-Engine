@@ -2,20 +2,25 @@
 #include "Game-Engine/AssetManager.hpp"
 #include "Game-Engine/Components.hpp"
 #include "Game-Engine/ECSView.hpp"
+#include "Game-Engine/ECSRegistry.hpp"
+#include "Game-Engine/Entity.hpp"
 
 #include <cassert>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace GE
 {
 
-Scene::Scene(std::string name) : m_name(std::move(name))
+Scene::Scene(std::string name)
+    : m_name(std::move(name))
 {
 }
 
 const std::string& Scene::name() const
 {
-    return m_name;
+    return m_name;;
 }
 
 void Scene::setName(const std::string& name)
@@ -31,9 +36,9 @@ void Scene::setActiveCamera(std::optional<EntityID> id)
 
 Entity Scene::newEntity(std::string_view name)
 {
-    Entity entity{&m_ecsRegistry, m_ecsRegistry.newEntityID()};
-    entity.emplace<NameComponent>(std::string(name));
-    return entity;
+    Entity newEntity(&m_ecsRegistry, m_ecsRegistry.newEntityID());
+    newEntity.emplace<NameComponent>(std::string(name));
+    return newEntity;
 }
 
 Scene Scene::snapshot() const
@@ -65,15 +70,6 @@ EntityIDMap Scene::insert(const Scene& source, std::optional<EntityID> parent)
         copy.updateTransformHierarchy();
     }
     return ids;
-}
-
-void Scene::updateTransforms()
-{
-    for (EntityID id : m_ecsRegistry) {
-        Entity entity{&m_ecsRegistry, id};
-        if (!entity.parent())
-            entity.updateTransformHierarchy();
-    }
 }
 
 std::vector<std::shared_future<void>> loadEntityAssets(ECSRegistry& registry, AssetManager& assets, std::optional<std::span<const EntityID>> ids)

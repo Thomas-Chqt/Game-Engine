@@ -341,9 +341,7 @@ void Editor::renderImgui()
     if (ImGui::Begin("Scene graph"))
     {
         assert(m_editedScene.has_value());
-        ImGui::BeginDisabled(m_game.has_value());
         renderSceneGraph(*m_editedScene, m_selectedEntity, assetManager());
-        ImGui::EndDisabled();
     }
     ImGui::End();
 
@@ -351,7 +349,7 @@ void Editor::renderImgui()
     {
         ZoneScopedN("ImGuiWindow(\"Scenes\")");
         ImGui::BeginDisabled(m_game.has_value());
-        tileGrid(m_scenes, std::function([&](const GE::Scene& scene){
+        tileGrid(m_sceneDescriptors, std::function([&](const GE::Scene& scene){
             ImGui::BeginGroup();
             {
                 ImGui::Button(scene.name().c_str(), ImVec2(TILE_SIZE, TILE_SIZE));
@@ -445,10 +443,6 @@ void Editor::renderImgui()
             GE::forEachType<EditableEntityComponents>([&]<typename ComponentT>
             {
                 if (m_selectedEntity->has<ComponentT>() && collapsingHeaderWithActionButton(EditableEntityComponentTraits<ComponentT>::label, "Remove", EditableEntityComponentTraits<ComponentT>::label, [&]{
-                    if constexpr (std::same_as<ComponentT, GE::CameraComponent>) {
-                        if (m_editedScene->activeCamera() == m_selectedEntity)
-                            m_editedScene->setActiveCamera(std::nullopt);
-                    }
                     m_selectedEntity->remove<ComponentT>();
                 }))
                 {
