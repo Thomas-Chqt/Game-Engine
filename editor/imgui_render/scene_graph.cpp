@@ -62,19 +62,18 @@ bool sceneGrapRow(GE::Entity& entity, GE::Scene& scene, std::optional<GE::Entity
     if (selectedEntity == entity)
         flags |= ImGuiTreeNodeFlags_Selected;
 
-    const std::string name = entity.has<GE::NameComponent>() ? entity.get<GE::NameComponent>().name : uuids::to_string(entity.entityId);
     if (entity.hasChild())
-        node_open = ImGui::TreeNodeEx(uuids::to_string(entity.entityId).c_str(), flags, "%s", name.c_str()); // NOLINT
+        node_open = ImGui::TreeNodeEx(uuids::to_string(entity.entityId).c_str(), flags, "%s", entity.name().c_str()); // NOLINT
     else
     {
         flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
-        ImGui::TreeNodeEx(uuids::to_string(entity.entityId).c_str(), flags, "%s", name.c_str()); // NOLINT
+        ImGui::TreeNodeEx(uuids::to_string(entity.entityId).c_str(), flags, "%s", entity.name().c_str()); // NOLINT
     }
 
     if (ImGui::BeginDragDropSource())
     {
         ImGui::SetDragDropPayload("dnd_entity", &entity, sizeof(GE::Entity));
-        ImGui::TextUnformatted(name.c_str());
+        ImGui::TextUnformatted(entity.name().c_str());
         ImGui::EndDragDropSource();
     }
 
@@ -84,7 +83,7 @@ bool sceneGrapRow(GE::Entity& entity, GE::Scene& scene, std::optional<GE::Entity
         {
             assert(payload->DataSize == sizeof(GE::Entity));
             GE::Entity& droped = *reinterpret_cast<GE::Entity*>(payload->Data); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
-            if (droped != entity && droped.isParentOf(entity) == false)
+            if (droped.isParentOf(entity) == false)
                 reparentKeepingWorldTransform(droped, entity);
         }
         ImGui::EndDragDropTarget();
@@ -150,8 +149,8 @@ void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selecte
     {
         TracyCZoneN(TracyCZoneN_a, "build_root_entities", true);
         std::vector<GE::Entity> rootEntities = editedScene.ecsRegistry()
-            | std::views::transform([&](GE::EntityID id) { return GE::Entity{&editedScene.ecsRegistry(), id}; })
-            | std::views::filter([](const GE::Entity& entity) { return !entity.parent(); })
+            | GE::ECSView<GE::NameComponent, GE::ExcludeComponents<GE::ParentComponent>>()
+            | GE::MakeEntity{}
             | std::ranges::to<std::vector>();
         TracyCZoneEnd(TracyCZoneN_a);
 
@@ -168,7 +167,10 @@ void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selecte
                 {"Add/Cube", [&] {
                     GE::Entity newEntity = editedScene.newEntity("cube");
                     newEntity.emplace<GE::TransformComponent>();
-                    newEntity.emplace<GE::MeshComponent>(GE::AssetHandle{GE::BUILT_IN_CUBE_ID, GE::AssetLease(&assetManager, GE::BUILT_IN_CUBE_ID)});
+                    newEntity.emplace<GE::MeshComponent>(GE::AssetHandle{
+                        .id=GE::BUILT_IN_CUBE_ID,
+                        .lease=GE::AssetLease(&assetManager, GE::BUILT_IN_CUBE_ID)
+                    });
                     selectedEntity = newEntity;
                 }},
                 {"Add/Light", [&] {
