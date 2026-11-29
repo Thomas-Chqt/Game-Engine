@@ -62,25 +62,6 @@ For multi-configuration generators, use the executable in the chosen configurati
   <img src="properties.webp" width="49%"></img>
 </p>
 
-## Editor conveniences
-
-- The editor uses one custom dark theme. All colors, spacing, rounding, font settings,
-  and resource icon sizes are in `editor/EditorTheme.hpp`; edit it and rebuild to customize.
-  The bundled Open Sans font and its license are in `editor/resources/fonts/`.
-- The compact toolbar at the upper-right of the viewport selects **Move**, **Rotate**, and **Scale**.
-  Its axis/globe button switches Local/World for Move and Rotate. Scale uses local axes.
-- Use **WASD** to move the editor camera and the **arrow keys** to rotate it. No mouse button is required.
-- **File → Save** saves the project and shows a brief confirmation.
-- Right-click a resource tile to copy its full path or its path relative to the resources folder.
-  Hover a tile for its full name, and double-click folders to open them.
-- Rename entities directly in the scene hierarchy with a double-click on the name
-  or **right-click → Rename**. Enter commits, Escape cancels, and clicking away commits.
-  Names are entity metadata and are not listed as removable components.
-- **+ Add component** opens a searchable picker. Type to filter and click a component to add it. Existing components are marked Added. New components expand into view.
-  Use a component header's three-dot menu or right-click the header to remove it.
-- Transform fields show X/Y/Z axes. Rotation and camera field of view are displayed in
-  degrees; project files continue to use radians.
-
 ## Libraries Used
 
 - [`Graphics`](https://github.com/Thomas-Chqt/Graphics): rendering abstraction layer and shader toolchain
