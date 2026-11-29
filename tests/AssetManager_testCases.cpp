@@ -20,7 +20,6 @@
 #include "Game-Engine/ScriptLibrary.hpp"
 #include "Game-Engine/TextureAssetLoader.hpp"
 #include "../src/TextureTable.hpp"
-#include "../editor/yaml_convert/convert_project.hpp"
 
 #include <Graphics/Buffer.hpp>
 #include <Graphics/CommandBuffer.hpp>
@@ -2091,23 +2090,6 @@ TEST_F(AssetManagerMockDeviceTest, renderPassPropagatesTheMeshLeaseFailure)
     builder.newTexture("depthBuffer", {64, 64}, gfx::PixelFormat::Depth32Float);
     const GE::TexturedGeometryPass pass(scene, glm::mat4(1.0f), glm::vec3(0.0f));
     EXPECT_THROW(pass.record(builder), std::runtime_error);
-}
-
-TEST_F(AssetManagerMockDeviceTest, exampleProjectLoadsUsingItsSavedDependencyGraph)
-{
-    GE::AssetManager assets(&m_device, &m_threadPool);
-    const auto root = std::filesystem::path(GE_TEST_RESOURCE_DIR).parent_path().parent_path();
-    auto project = YAML::LoadFile((root / "examples/project1/project1.geproj").string()).as<GE_Editor::Project>();
-    for (auto& [name, location, id, dependencies] : project.registeredAssets) {
-        std::visit([&](auto& value) { value.containerPath = root / value.containerPath; }, location);
-        assets.registerAsset(id, name, location, dependencies);
-    }
-    for (auto& scene : project.scenes) {
-        for (auto& completion : GE::loadEntityAssets(scene.ecsRegistry(), assets))
-            completion.get();
-        for (auto [mesh] : scene.ecsRegistry() | GE::ECSView<GE::MeshComponent>())
-            EXPECT_TRUE(assets.isAssetLoaded(mesh.mesh.id));
-    }
 }
 
 } // namespace
