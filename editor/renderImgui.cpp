@@ -137,7 +137,10 @@ void importDroppedGltf(const std::filesystem::path& path, GE::AssetManager& asse
                 .index = *node.meshIndex
             };
             const GE::AssetID meshAssetId = assetManager.assetId(GE::VAssetLocation(meshLocation));
-            entity.emplace<GE::MeshComponent>(GE::AssetHandle{meshAssetId, GE::AssetLease(&assetManager, meshAssetId)});
+            entity.emplace<GE::MeshComponent>(GE::AssetHandle{
+                .id=meshAssetId,
+                .lease=GE::AssetLease(&assetManager, meshAssetId)
+            });
         }
 
         for (std::size_t childNodeIndex : node.children)
