@@ -65,14 +65,13 @@ void tearDownSceneScripts(Game& game, Scene& scene)
 Game::Game(const Descriptor& desc)
     : m_assetManager(desc.assetManager)
     , m_inputContext(desc.inputContext)
+    , m_scenes(desc.scenes)
+    , m_rootScene(desc.rootScene)
     , m_scriptLibrary(desc.scriptLibrary)
 {
     assert(m_assetManager);
-    for (const auto& scene : desc.scenes)
-        m_scenes.push_back(scene.snapshot());
     std::ranges::sort(m_scenes, std::ranges::less{}, &Scene::name);
 
-    m_rootScene = desc.rootScene.snapshot();
     for (auto& future : loadEntityAssets(m_rootScene.ecsRegistry(), *m_assetManager))
         future.get();
     if (m_scriptLibrary)
