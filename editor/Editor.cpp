@@ -10,7 +10,6 @@
 #include "Editor.hpp"
 #include "EditorTheme.hpp"
 #include "EditorUiState.hpp"
-#include "ViewportPicking.hpp"
 #include "Graphics/Buffer.hpp"
 #include "Project.hpp"
 #include "yaml_convert/convert_project.hpp"
@@ -44,6 +43,7 @@
 #include <imgui.h>
 #include <gfx_imgui/gfx_imgui.hpp>
 
+#include <array>
 #include <format>
 #include <fstream>
 #include <memory>
@@ -485,10 +485,21 @@ void Editor::recordFrameGraph(GE::FrameGraphBuilder& builder)
 
         m_viewportReadbackFuture = builder.readback(readBackBuffer, [
             mousePos=*m_viewportReadbackRequest,
-            viewportSize=m_viewportSize,
-            pickingEntities=std::move(pickingEntities)
+            pixelSize=gfx::pixelFormatSize(gfx::PixelFormat::RG32Uint),
+            viewportWidth = m_viewportSize.first,
+            pickingEntities = std::move(pickingEntities)
         ](std::span<std::byte> bytes) -> std::optional<GE::EntityID> {
-            return decodeViewportPick(bytes, viewportSize, mousePos, pickingEntities);
+            const auto x = static_cast<size_t>(mousePos.first);
+            const auto y = static_cast<size_t>(mousePos.second);
+            const size_t offset = (y * viewportWidth + x) * pixelSize;
+            std::array<uint32_t, 2> words{};
+            assert(offset + sizeof(uint32_t) * words.size() <= bytes.size());
+            std::memcpy(words.data(), bytes.data() + offset, sizeof(uint32_t) * words.size());
+            const uint64_t token = uint64_t(words[0]) | (uint64_t(words[1]) << 32);
+            if (token == 0)
+                return std::nullopt;
+            assert(token <= pickingEntities.size());
+            return pickingEntities[token - 1];
         });
 
         m_viewportReadbackRequest.reset();
