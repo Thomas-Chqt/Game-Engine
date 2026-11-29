@@ -146,6 +146,11 @@ std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const AssetLocation<Mesh>& locatio
         const gltf::Accessor* normalAccessor = findAccessor("NORMAL");
         const gltf::Accessor* tangentAccessor = findAccessor("TANGENT");
 
+        const AssetID materialId = primitive.materialIndex
+            ? m_assetManager->assetId(VAssetLocation(AssetLocation<Material>{location.containerPath, *primitive.materialIndex}))
+            : BUILT_IN_DEFAULT_MATERIAL_ID;
+        const auto material = std::ranges::find(dependencies, materialId, &AssetHandle::id);
+        assert(material != dependencies.end());
         mesh->subMeshes.emplace_back(SubMesh{
             .name = std::format("{}{}", gltfMesh.name, i++),
             .vertexBuffer = this->newDeviceLocalBuffer(*m_device, commandBuffer, gfx::BufferUsage::vertexBuffer, std::views::iota(std::size_t(0), posAccessor->count) | std::views::transform([&](std::size_t i) -> Vertex {
@@ -159,9 +164,7 @@ std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const AssetLocation<Mesh>& locatio
             .indexBuffer = this->newDeviceLocalBuffer(*m_device, commandBuffer, gfx::BufferUsage::indexBuffer, std::views::iota(std::size_t(0), indicesAccessor->count) | std::views::transform([&](std::size_t i) -> uint32_t {
                 return gltf::getAccessorElement<uint32_t>(asset, *indicesAccessor, i);
             })),
-            .material = assetDependency(dependencies, primitive.materialIndex
-                ? m_assetManager->assetId(VAssetLocation(AssetLocation<Material>{location.containerPath, *primitive.materialIndex}))
-                : BUILT_IN_DEFAULT_MATERIAL_ID),
+            .material = *material,
         });
     }
     commandBuffer.endBlitPass();
@@ -176,6 +179,8 @@ std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const BuiltInMesh& builtInMesh, gf
     switch (builtInMesh)
     {
     case BuiltInMesh::cube:
+        const auto material = std::ranges::find(dependencies, BUILT_IN_DEFAULT_MATERIAL_ID, &AssetHandle::id);
+        assert(material != dependencies.end());
         auto blitPassDescriptor = m_device->newBlitPassDescriptor();
         commandBuffer.beginBlitPass(*blitPassDescriptor);
         auto mesh = std::make_shared<Mesh>(Mesh{
@@ -183,7 +188,7 @@ std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const BuiltInMesh& builtInMesh, gf
                 .name = "built_in_cube_submesh",
                 .vertexBuffer = newDeviceLocalBuffer(*m_device, commandBuffer, gfx::BufferUsage::vertexBuffer, cubeVertices),
                 .indexBuffer = newDeviceLocalBuffer(*m_device, commandBuffer, gfx::BufferUsage::indexBuffer, cubeIndices),
-                .material = assetDependency(dependencies, BUILT_IN_DEFAULT_MATERIAL_ID)
+                .material = *material
             }}
         });
         commandBuffer.endBlitPass();

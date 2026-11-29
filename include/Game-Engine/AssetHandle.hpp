@@ -5,7 +5,6 @@
 
 #include <cassert>
 #include <future>
-#include <span>
 #include <utility>
 
 namespace GE
@@ -42,16 +41,5 @@ struct AssetHandle
     // Empty for stored definitions; an owning reference after acquiring an AssetLease.
     AssetLease lease;
 };
-
-// Loaders retain their already acquired children through this view.
-inline const AssetHandle& assetDependency(std::span<const AssetHandle> dependencies, AssetID id)
-{
-    for (const AssetHandle& dependency : dependencies) {
-        if (dependency.id == id)
-            return dependency;
-    }
-    assert(false && "asset is missing from its registered dependencies");
-    std::unreachable();
-}
 
 }

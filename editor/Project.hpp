@@ -41,10 +41,9 @@ struct Project
     std::vector<std::pair<std::string, GE::VInput>> inputs;
 
     std::vector<GE::Scene> scenes;
-    std::string startSceneName;
+    GE::Scene rootScene;
 
     EditorCamera editorCamera;
-    std::optional<std::string> editedSceneName;
     std::optional<GE::EntityID> selectedEntityId;
 
     std::string imguiSettings;

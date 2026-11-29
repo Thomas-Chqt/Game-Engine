@@ -26,18 +26,16 @@ TEST(ProjectSerializationTest, composedScenesAndManagedMaterialLocationsRoundTri
             {"mesh", GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{"asset.gltf", 0}), 42, {43}},
             {"material", GE::VAssetLocation(GE::AssetLocation<GE::Material>{"asset.gltf", 0}), 43, {1}}
         },
-        .scenes = {source, root},
-        .startSceneName = "root",
-        .editedSceneName = "source"
+        .scenes = {source},
+        .rootScene = root
     };
     const auto encoded = YAML::convert<GE_Editor::Project>::encode(project);
     const auto restored = YAML::Load(YAML::Dump(encoded)).as<GE_Editor::Project>();
-    ASSERT_EQ(restored.scenes.size(), 2u);
+    ASSERT_EQ(restored.scenes.size(), 1u);
     EXPECT_EQ(restored.scenes[0].name(), "source");
-    EXPECT_EQ(restored.scenes[1].name(), "root");
-    EXPECT_EQ(restored.startSceneName, "root");
-    EXPECT_EQ(restored.editedSceneName, "source");
-    const auto& rootCopy = restored.scenes[1];
+    EXPECT_EQ(restored.rootScene.name(), "root");
+    EXPECT_EQ(restored.scenes[0].ecsRegistry().entityCount(), 1u);
+    const auto& rootCopy = restored.rootScene;
     EXPECT_EQ(rootCopy.activeCamera()->entityId, parent.entityId);
     GE::const_Entity childCopy{&rootCopy.ecsRegistry(), ids.at(mesh.entityId)};
     EXPECT_EQ(childCopy.parent()->entityId, parent.entityId);
@@ -47,6 +45,37 @@ TEST(ProjectSerializationTest, composedScenesAndManagedMaterialLocationsRoundTri
     ASSERT_EQ(restored.registeredAssets.size(), 2u);
     EXPECT_TRUE(std::holds_alternative<GE::AssetLocation<GE::Material>>(std::get<1>(restored.registeredAssets[1])));
     EXPECT_EQ(std::get<2>(restored.registeredAssets[1]), 43u);
+}
+
+TEST(ProjectSerializationTest, repeatedInsertionAndSaveDoNotChangeReusableSource)
+{
+    GE_Editor::Project project{
+        .name = "project",
+        .scenes = {GE::Scene("source")},
+        .rootScene = GE::Scene("root")
+    };
+    auto entity = project.scenes.front().newEntity("mesh");
+    entity.emplace<GE::MeshComponent>(GE::AssetHandle{.id = 42});
+    for (std::size_t count = 1; count <= 3; ++count) {
+        project.rootScene.insert(project.scenes.front());
+        project = YAML::Load(YAML::Dump(YAML::convert<GE_Editor::Project>::encode(project))).as<GE_Editor::Project>();
+        ASSERT_EQ(project.scenes.size(), 1u);
+        EXPECT_EQ(project.scenes.front().ecsRegistry().entityCount(), 1u);
+        EXPECT_EQ(project.rootScene.ecsRegistry().entityCount(), count);
+    }
+    project.rootScene = project.scenes.front().snapshot();
+    project.rootScene.newEntity("root-only");
+    EXPECT_EQ(project.scenes.front().ecsRegistry().entityCount(), 1u);
+    EXPECT_EQ(project.rootScene.ecsRegistry().entityCount(), 2u);
+}
+
+TEST(ProjectSerializationTest, rootWithoutReusableScenesRoundTrips)
+{
+    GE_Editor::Project project{.name = "project", .rootScene = GE::Scene("root")};
+    project.rootScene.newEntity("root-only");
+    const auto restored = YAML::Load(YAML::Dump(YAML::convert<GE_Editor::Project>::encode(project))).as<GE_Editor::Project>();
+    EXPECT_TRUE(restored.scenes.empty());
+    EXPECT_EQ(restored.rootScene.ecsRegistry().entityCount(), 1u);
 }
 
 TEST(ProjectSerializationTest, exampleProjectsUseManagedMaterialDependencies)

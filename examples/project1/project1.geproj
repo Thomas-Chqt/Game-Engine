@@ -1693,7 +1693,1240 @@ scenes:
           - type: MeshComponent
             data:
               id: 43
-startScene: default_scene
+rootScene:
+  name: default_scene
+  activeCamera: 1
+  entities:
+    - entityId: 0
+      components:
+        - type: NameComponent
+          data:
+            name: chess
+        - type: ChildrenComponent
+          data:
+            firstChild: 5
+        - type: TransformComponent
+          data:
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 10
+              y: 10
+              z: 10
+    - entityId: 1
+      components:
+        - type: NameComponent
+          data:
+            name: camera
+        - type: ParentComponent
+          data:
+            parent: 4
+            nextChild: 18446744073709551615
+        - type: TransformComponent
+          data:
+            position:
+              x: 0
+              y: 1.41
+              z: 1.19
+            rotation:
+              x: -0.31456658
+              y: 0
+              z: 0
+              w: 0.9492355
+            scale:
+              x: 0.01
+              y: 0.01
+              z: 0.1
+        - type: CameraComponent
+          data:
+            fov: 1.0471976
+            zFar: 1000
+            zNear: 0.1
+        - type: MeshComponent
+          data:
+            id: 0
+    - entityId: 2
+      components:
+        - type: NameComponent
+          data:
+            name: light
+        - type: TransformComponent
+          data:
+            position:
+              x: 0
+              y: 5
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: LightComponent
+          data:
+            type: point
+            color:
+              x: 1
+              y: 1
+              z: 1
+            intentsity: 1
+            attenuation: 0
+    - entityId: 3
+      components:
+        - type: NameComponent
+          data:
+            name: player_mesh
+        - type: ParentComponent
+          data:
+            parent: 4
+            nextChild: 1
+        - type: TransformComponent
+          data:
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 0.1
+              y: 0.5
+              z: 0.1
+        - type: MeshComponent
+          data:
+            id: 0
+    - entityId: 4
+      components:
+        - type: NameComponent
+          data:
+            name: player
+        - type: ChildrenComponent
+          data:
+            firstChild: 3
+        - type: TransformComponent
+          data:
+            position:
+              x: -3
+              y: 0.67
+              z: 0
+            rotation:
+              x: 0
+              y: -0.7068252
+              z: 0
+              w: 0.7073883
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: ScriptComponent
+          data:
+            name: PlayerController
+            parameters:
+              gravity:
+                type: float
+                data: 0.006
+              jump_speed:
+                type: float
+                data: 0.12
+              move_speed:
+                type: float
+                data: 0.05
+              rotate_speed:
+                type: float
+                data: 0.05
+    - entityId: 5
+      components:
+        - type: NameComponent
+          data:
+            name: board
+        - type: ParentComponent
+          data:
+            parent: 0
+            nextChild: 6
+        - type: TransformComponent
+          data:
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 5
+    - entityId: 6
+      components:
+        - type: NameComponent
+          data:
+            name: pieces
+        - type: ParentComponent
+          data:
+            parent: 0
+            nextChild: 18446744073709551615
+        - type: ChildrenComponent
+          data:
+            firstChild: 7
+        - type: TransformComponent
+          data:
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+    - entityId: 7
+      components:
+        - type: NameComponent
+          data:
+            name: bishop
+        - type: ParentComponent
+          data:
+            parent: 6
+            nextChild: 12
+        - type: ChildrenComponent
+          data:
+            firstChild: 8
+        - type: TransformComponent
+          data:
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+    - entityId: 8
+      components:
+        - type: NameComponent
+          data:
+            name: piece_bishop_black_01
+        - type: ParentComponent
+          data:
+            parent: 7
+            nextChild: 9
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.08683212
+              y: 0.017392656
+              z: 0.20189995
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 9
+    - entityId: 9
+      components:
+        - type: NameComponent
+          data:
+            name: piece_bishop_black_02
+        - type: ParentComponent
+          data:
+            parent: 7
+            nextChild: 10
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.08683212
+              y: 0.017392656
+              z: 0.20189995
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 10
+    - entityId: 10
+      components:
+        - type: NameComponent
+          data:
+            name: piece_bishop_white_01
+        - type: ParentComponent
+          data:
+            parent: 7
+            nextChild: 11
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.08683212
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 14
+    - entityId: 11
+      components:
+        - type: NameComponent
+          data:
+            name: piece_bishop_white_02
+        - type: ParentComponent
+          data:
+            parent: 7
+            nextChild: 18446744073709551615
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.08683212
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 15
+    - entityId: 12
+      components:
+        - type: NameComponent
+          data:
+            name: king
+        - type: ParentComponent
+          data:
+            parent: 6
+            nextChild: 15
+        - type: ChildrenComponent
+          data:
+            firstChild: 13
+        - type: TransformComponent
+          data:
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+    - entityId: 13
+      components:
+        - type: NameComponent
+          data:
+            name: piece_king_black
+        - type: ParentComponent
+          data:
+            parent: 12
+            nextChild: 14
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.028944021
+              y: 0.017392585
+              z: 0.20260814
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 16
+    - entityId: 14
+      components:
+        - type: NameComponent
+          data:
+            name: piece_king_white
+        - type: ParentComponent
+          data:
+            parent: 12
+            nextChild: 18446744073709551615
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.02894404
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 17
+    - entityId: 15
+      components:
+        - type: NameComponent
+          data:
+            name: knight
+        - type: ParentComponent
+          data:
+            parent: 6
+            nextChild: 20
+        - type: ChildrenComponent
+          data:
+            firstChild: 16
+        - type: TransformComponent
+          data:
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+    - entityId: 16
+      components:
+        - type: NameComponent
+          data:
+            name: piece_knight_black_01
+        - type: ParentComponent
+          data:
+            parent: 15
+            nextChild: 17
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.1447202
+              y: 0.017392656
+              z: 0.20189995
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 18
+    - entityId: 17
+      components:
+        - type: NameComponent
+          data:
+            name: piece_knight_black_02
+        - type: ParentComponent
+          data:
+            parent: 15
+            nextChild: 18
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.1447202
+              y: 0.017392656
+              z: 0.20189995
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 19
+    - entityId: 18
+      components:
+        - type: NameComponent
+          data:
+            name: piece_knight_white_01
+        - type: ParentComponent
+          data:
+            parent: 15
+            nextChild: 19
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.1447202
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 20
+    - entityId: 19
+      components:
+        - type: NameComponent
+          data:
+            name: piece_knight_white_02
+        - type: ParentComponent
+          data:
+            parent: 15
+            nextChild: 18446744073709551615
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.1447202
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 21
+    - entityId: 20
+      components:
+        - type: NameComponent
+          data:
+            name: pawn
+        - type: ParentComponent
+          data:
+            parent: 6
+            nextChild: 37
+        - type: ChildrenComponent
+          data:
+            firstChild: 21
+        - type: TransformComponent
+          data:
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+    - entityId: 21
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_black_01
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 22
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.20260829
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 22
+    - entityId: 22
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_black_02
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 23
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.1447202
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 23
+    - entityId: 23
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_black_03
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 24
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.08683212
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 24
+    - entityId: 24
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_black_04
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 25
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.02894404
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 25
+    - entityId: 25
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_black_05
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 26
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.02894404
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 26
+    - entityId: 26
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_black_06
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 27
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.08683212
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 27
+    - entityId: 27
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_black_07
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 28
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.1447202
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 28
+    - entityId: 28
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_black_08
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 29
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.20260829
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 29
+    - entityId: 29
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_white_01
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 30
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.20260829
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 30
+    - entityId: 30
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_white_02
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 31
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.1447202
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 31
+    - entityId: 31
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_white_03
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 32
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.08683212
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 32
+    - entityId: 32
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_white_04
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 33
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.02894404
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 33
+    - entityId: 33
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_white_05
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 34
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.02894404
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 34
+    - entityId: 34
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_white_06
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 35
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.08683212
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 35
+    - entityId: 35
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_white_07
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 36
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.1447202
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 36
+    - entityId: 36
+      components:
+        - type: NameComponent
+          data:
+            name: piece_pawn_white_08
+        - type: ParentComponent
+          data:
+            parent: 20
+            nextChild: 18446744073709551615
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.20260829
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 37
+    - entityId: 37
+      components:
+        - type: NameComponent
+          data:
+            name: queen
+        - type: ParentComponent
+          data:
+            parent: 6
+            nextChild: 40
+        - type: ChildrenComponent
+          data:
+            firstChild: 38
+        - type: TransformComponent
+          data:
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+    - entityId: 38
+      components:
+        - type: NameComponent
+          data:
+            name: piece_queen_black
+        - type: ParentComponent
+          data:
+            parent: 37
+            nextChild: 39
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.02894404
+              y: 0.017392656
+              z: 0.20189995
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 38
+    - entityId: 39
+      components:
+        - type: NameComponent
+          data:
+            name: piece_queen_white
+        - type: ParentComponent
+          data:
+            parent: 37
+            nextChild: 18446744073709551615
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.02894404
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 39
+    - entityId: 40
+      components:
+        - type: NameComponent
+          data:
+            name: rook
+        - type: ParentComponent
+          data:
+            parent: 6
+            nextChild: 18446744073709551615
+        - type: ChildrenComponent
+          data:
+            firstChild: 41
+        - type: TransformComponent
+          data:
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+    - entityId: 41
+      components:
+        - type: NameComponent
+          data:
+            name: piece_rook_black_01
+        - type: ParentComponent
+          data:
+            parent: 40
+            nextChild: 42
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.20260829
+              y: 0.017392656
+              z: 0.20189995
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 40
+    - entityId: 42
+      components:
+        - type: NameComponent
+          data:
+            name: piece_rook_black_02
+        - type: ParentComponent
+          data:
+            parent: 40
+            nextChild: 43
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.20260829
+              y: 0.017392656
+              z: 0.20189995
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 41
+    - entityId: 43
+      components:
+        - type: NameComponent
+          data:
+            name: piece_rook_white_01
+        - type: ParentComponent
+          data:
+            parent: 40
+            nextChild: 44
+        - type: TransformComponent
+          data:
+            position:
+              x: 0.20260829
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 42
+    - entityId: 44
+      components:
+        - type: NameComponent
+          data:
+            name: piece_rook_white_02
+        - type: ParentComponent
+          data:
+            parent: 40
+            nextChild: 18446744073709551615
+        - type: TransformComponent
+          data:
+            position:
+              x: -0.20260829
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+        - type: MeshComponent
+          data:
+            id: 43
 editorCamera:
   position:
     x: 3.0470977
@@ -1707,6 +2940,5 @@ editorCamera:
   fov: 1.0471976
   zFar: 1000
   zNear: 0.1
-editedScene: default_scene
 selectedEntity: 0
 imguiSettings: "[Window][WindowOverViewport_11111111]\nPos=0,19\nSize=1280,701\nCollapsed=0\n\n[Window][Debug##Default]\nPos=60,60\nSize=400,400\nCollapsed=0\n\n[Window][viewport]\nPos=0,19\nSize=1004,525\nCollapsed=0\nDockId=0x00000001,0\n\n[Window][Scene graph]\nPos=1006,19\nSize=274,273\nCollapsed=0\nDockId=0x00000005,0\n\n[Window][Entity inspector]\nPos=1006,294\nSize=274,426\nCollapsed=0\nDockId=0x00000006,0\n\n[Window][Scenes]\nPos=0,546\nSize=1004,174\nCollapsed=0\nDockId=0x00000002,0\n\n[Window][Project properties]\nPos=371,108\nSize=537,504\nCollapsed=0\n\n[Window][Resources]\nPos=0,546\nSize=1004,174\nCollapsed=0\nDockId=0x00000002,1\n\n[Window][Asset manager]\nPos=60,60\nSize=806,398\nCollapsed=0\n\n[Window][##MainMenuBar]\nPos=0,0\nSize=1280,19\nCollapsed=0\n\n[Window][Import glTF]\nPos=371,151\nSize=537,417\nCollapsed=0\n\n[Table][0x816C4F30,5]\nRefScale=13\n\n[Table][0xEE864C8F,5]\nRefScale=13\n\n[Table][0x69E08589,5]\nRefScale=13\n\n[Docking][Data]\nDockSpace     ID=0x08BD597D Window=0x1BBC0F80 Pos=0,19 Size=1280,701 Split=X\n  DockNode    ID=0x00000003 Parent=0x08BD597D SizeRef=1004,701 Split=Y\n    DockNode  ID=0x00000001 Parent=0x00000003 SizeRef=1280,525 CentralNode=1 Selected=0xF6034841\n    DockNode  ID=0x00000002 Parent=0x00000003 SizeRef=1280,174 Selected=0x30401527\n  DockNode    ID=0x00000004 Parent=0x08BD597D SizeRef=274,701 Split=Y Selected=0x848E2614\n    DockNode  ID=0x00000005 Parent=0x00000004 SizeRef=142,273 Selected=0x2C1AB1E4\n    DockNode  ID=0x00000006 Parent=0x00000004 SizeRef=142,426 Selected=0x848E2614\n\n"

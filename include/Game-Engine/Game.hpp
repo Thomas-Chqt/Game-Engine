@@ -31,7 +31,7 @@ public:
         AssetManager* assetManager;
         InputContext inputContext;
         std::vector<Scene> scenes;
-        std::string startSceneName;
+        Scene rootScene;
         const ScriptLibrary* scriptLibrary;
     };
 
@@ -54,7 +54,7 @@ public:
 private:
     AssetManager* m_assetManager = nullptr;
     InputContext m_inputContext;
-    std::vector<Scene> m_sceneDescriptors;
+    std::vector<Scene> m_scenes;
     Scene m_rootScene;
     const ScriptLibrary* m_scriptLibrary = nullptr;
 

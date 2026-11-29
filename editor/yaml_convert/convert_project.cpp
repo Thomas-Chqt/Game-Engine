@@ -125,15 +125,11 @@ Node convert<GE_Editor::Project>::encode(const GE_Editor::Project &rhs)
     if (rhs.inputs.empty() == false)
         node["inputs"] = rhs.inputs;
 
-    assert(rhs.scenes.empty() == false);
     node["scenes"] = rhs.scenes;
 
-    node["startScene"] = rhs.startSceneName;
+    node["rootScene"] = rhs.rootScene;
 
     node["editorCamera"] = rhs.editorCamera;
-
-    if (rhs.editedSceneName.has_value())
-        node["editedScene"] = *rhs.editedSceneName;
 
     if (rhs.selectedEntityId.has_value())
         node["selectedEntity"] = *rhs.selectedEntityId;
@@ -146,9 +142,9 @@ bool convert<GE_Editor::Project>::decode(const Node& node, GE_Editor::Project& r
 {
     if (!node.IsMap())
         return false;
-    if (!node["name"] || !node["scenes"] || !node["startScene"] || !node["editorCamera"] || !node["imguiSettings"])
+    if (!node["name"] || !node["scenes"] || !node["rootScene"] || !node["editorCamera"] || !node["imguiSettings"])
         return false;
-    if (!node["scenes"] || !node["scenes"].IsSequence() || node["scenes"].size() == 0)
+    if (!node["scenes"] || !node["scenes"].IsSequence())
         return false;
 
     rhs.name = node["name"].as<std::string>();
@@ -175,19 +171,9 @@ bool convert<GE_Editor::Project>::decode(const Node& node, GE_Editor::Project& r
         | std::views::transform([](const Node& node){ return node.as<GE::Scene>(); })
         | std::ranges::to<std::vector>();
 
-    rhs.startSceneName = node["startScene"].as<std::string>();
-
-    if (std::ranges::find(rhs.scenes, rhs.startSceneName, &GE::Scene::name) == rhs.scenes.end())
-        return false;
+    rhs.rootScene = node["rootScene"].as<GE::Scene>();
 
     rhs.editorCamera = node["editorCamera"].as<GE_Editor::EditorCamera>();
-
-    rhs.editedSceneName = node["editedScene"]
-        ? std::make_optional(node["editedScene"].as<std::string>())
-        : std::make_optional(rhs.startSceneName);
-
-    if (rhs.editedSceneName.has_value() && std::ranges::find(rhs.scenes, *rhs.editedSceneName, &GE::Scene::name) == rhs.scenes.end())
-        return false;
 
     rhs.selectedEntityId = node["selectedEntity"]
         ? node["selectedEntity"].as<std::optional<GE::EntityID>>()

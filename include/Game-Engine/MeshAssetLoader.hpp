@@ -17,6 +17,7 @@
 #include <Graphics/CommandBuffer.hpp>
 
 #include <cstdint>
+#include <span>
 #include <variant>
 
 namespace GE

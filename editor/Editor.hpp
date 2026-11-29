@@ -54,7 +54,7 @@ public:
     void loadProject(Project&&);
     void saveProject();
 
-    void editScene(std::optional<std::string_view> name);
+    void setRootScene(GE::Scene);
     void reloadScriptLib();
 
     void startGame();
@@ -66,7 +66,6 @@ private:
     void setPrimaryInputContext(GE::InputContext&);
     void processDropedFiles();
     void renderImgui();
-    void syncEditedScene();
     void insertScene(std::string_view);
 
     std::unique_ptr<void, std::function<void(void*)>> m_imguiGuard;
@@ -83,11 +82,10 @@ private:
 
     std::vector<std::pair<std::string, GE::VInput>> m_gameInputs;
 
-    std::vector<GE::Scene> m_sceneDescriptors;
-    std::string m_startSceneName;
+    std::vector<GE::Scene> m_scenes;
 
     EditorCamera m_editorCamera;
-    std::optional<GE::Scene> m_editedScene;
+    std::optional<GE::Scene> m_editorRootScene;
     std::optional<GE::Entity> m_selectedEntity;
 
     std::optional<GE::Game> m_game;

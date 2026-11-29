@@ -1725,7 +1725,7 @@ TEST_F(AssetManagerMockDeviceTest, gameInsertsSceneWithoutReplacingRoot)
                 { sceneEntity2, { GE::MeshComponent{GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID}} } }
             })
         },
-        .startSceneName = "first",
+        .rootScene = makeSceneDescriptor("first"),
         .scriptLibrary = nullptr
     });
 
@@ -1740,6 +1740,41 @@ TEST_F(AssetManagerMockDeviceTest, gameInsertsSceneWithoutReplacingRoot)
     EXPECT_EQ(assetManager.assetLoadCount(GE::BUILT_IN_CUBE_ID), 1u);
 }
 
+TEST_F(AssetManagerMockDeviceTest, gameStartsFromIndependentRootAndDoesNotModifyReusableScenes)
+{
+    GE::AssetManager assets(&m_device, &m_threadPool);
+    const auto source = makeSceneDescriptor("source", {
+        {sceneEntity1, {GE::MeshComponent{GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID}}}}
+    });
+    GE::Scene root("root");
+    root.insert(source);
+    root.insert(source);
+    root.newEntity("root-only");
+    {
+        GE::Game game(GE::Game::Descriptor{
+            .assetManager = &assets,
+            .inputContext = {},
+            .scenes = {source},
+            .rootScene = root,
+            .scriptLibrary = nullptr
+        });
+        EXPECT_EQ(game.rootScene().name(), "root");
+        EXPECT_EQ(game.rootScene().ecsRegistry().entityCount(), 3u);
+        EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 2u);
+        game.insertScene("source");
+        game.insertScene("source");
+        EXPECT_EQ(game.rootScene().ecsRegistry().entityCount(), 5u);
+        EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 4u);
+        game.setRootScene("source");
+        EXPECT_EQ(game.rootScene().ecsRegistry().entityCount(), 1u);
+        EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 1u);
+    }
+    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 0u);
+    EXPECT_EQ(root.ecsRegistry().entityCount(), 3u);
+    EXPECT_EQ(source.ecsRegistry().entityCount(), 1u);
+    EXPECT_FALSE(source.ecsRegistry().get<GE::MeshComponent>(sceneEntity1).mesh.lease);
+}
+
 TEST_F(AssetManagerMockDeviceTest, gameRootReplacementReleasesPreviousAssets)
 {
     GE::AssetManager assetManager(&m_device, &m_threadPool);
@@ -1752,7 +1787,9 @@ TEST_F(AssetManagerMockDeviceTest, gameRootReplacementReleasesPreviousAssets)
             }),
             makeSceneDescriptor("second")
         },
-        .startSceneName = "first",
+        .rootScene = makeSceneDescriptor("first", {
+            { sceneEntity1, { GE::MeshComponent{GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID}} } }
+        }),
         .scriptLibrary = nullptr
     });
 
@@ -1784,7 +1821,10 @@ TEST_F(AssetManagerMockDeviceTest, gameCompositionCreatesAndReleasesIndependentS
                 }}}),
                 makeSceneDescriptor("second")
             },
-            .startSceneName = "first",
+            .rootScene = makeSceneDescriptor("first", {{sceneEntity1, {
+                GE::TransformComponent{},
+                GE::ScriptComponent{.name = "TestScript", .parameters = {{"speed", 7.0f}}}
+            }}}),
             .scriptLibrary = &scriptLibrary
         });
         auto first = game.rootScene().ecsRegistry().get<GE::ScriptComponent>(sceneEntity1).instance;

@@ -274,15 +274,15 @@ void Editor::renderImgui()
         if (ImGui::BeginDragDropTarget())
         {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("resource_dnd");
-                payload && payload->IsDelivery() && m_game.has_value() == false && m_editedScene.has_value())
+                payload && payload->IsDelivery() && m_game.has_value() == false && m_editorRootScene.has_value())
             {
                 assert(payload->DataSize > 0);
                 std::filesystem::path path = std::string_view(static_cast<const char*>(payload->Data), static_cast<std::size_t>(payload->DataSize - 1));
                 if (isGltfPath(path))
-                    importDroppedGltf(path, assetManager(), *m_editedScene);
+                    importDroppedGltf(path, assetManager(), *m_editorRootScene);
             }
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("scene_dnd");
-                payload && payload->IsDelivery() && m_game.has_value() == false && m_editedScene.has_value())
+                payload && payload->IsDelivery() && m_game.has_value() == false && m_editorRootScene.has_value())
             {
                 assert(payload->DataSize > 0);
                 insertScene(std::string_view(static_cast<const char*>(payload->Data), static_cast<std::size_t>(payload->DataSize - 1)));
@@ -343,8 +343,8 @@ void Editor::renderImgui()
 
     if (ImGui::Begin("Scene graph"))
     {
-        assert(m_editedScene.has_value());
-        renderSceneGraph(*m_editedScene, m_selectedEntity, assetManager());
+        assert(m_editorRootScene.has_value());
+        renderSceneGraph(*m_editorRootScene, m_selectedEntity, assetManager());
     }
     ImGui::End();
 
@@ -352,17 +352,15 @@ void Editor::renderImgui()
     {
         ZoneScopedN("ImGuiWindow(\"Scenes\")");
         ImGui::BeginDisabled(m_game.has_value());
-        tileGrid(m_sceneDescriptors, std::function([&](const GE::Scene& scene){
+        tileGrid(m_scenes, std::function([&](const GE::Scene& scene){
             ImGui::BeginGroup();
             {
                 ImGui::Button(scene.name().c_str(), ImVec2(TILE_SIZE, TILE_SIZE));
                 if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-                    editScene(scene.name());
+                    setRootScene(scene.snapshot());
                 if (ImGui::BeginPopupContextItem()) {
                     if (ImGui::MenuItem("Use as root"))
-                        editScene(scene.name());
-                    if (ImGui::MenuItem("Use as startup scene", nullptr, m_startSceneName == scene.name()))
-                        m_startSceneName = scene.name();
+                        setRootScene(scene.snapshot());
                     ImGui::EndPopup();
                 }
                 if (ImGui::BeginDragDropSource())

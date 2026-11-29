@@ -86,9 +86,8 @@ Project makeDefaultProject()
     return Project{
         .name = "Untitled Project",
         .scenes = { makeDefaultCubeScene("default_scene") },
-        .startSceneName = "default_scene",
+        .rootScene = makeDefaultCubeScene("default_scene"),
         .editorCamera = {{3.0f, 3.0f, 5.0f}, glm::quat(glm::vec3{-0.5f, 0.5f, 0.0f})},
-        .editedSceneName = "default_scene",
         .imguiSettings = std::string(DEFAULT_IMGUI_SETTINGS)
     };
 }
