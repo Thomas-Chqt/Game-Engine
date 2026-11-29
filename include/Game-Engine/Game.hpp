@@ -16,8 +16,6 @@
 #include "Game-Engine/ScriptLibrary.hpp"
 
 #include <future>
-#include <map>
-#include <string>
 #include <vector>
 
 namespace GE
@@ -45,7 +43,6 @@ public:
     auto& inputContext(this auto&& self) { return self.m_inputContext; }
 
     auto& rootScene(this auto&& self) { return self.m_rootScene; }
-    // Structural scene changes from script callbacks are currently unsupported (UB).
     void setRootScene(std::string_view name);
     EntityIDMap insertScene(std::string_view name, std::optional<EntityID> parent = std::nullopt);
 
