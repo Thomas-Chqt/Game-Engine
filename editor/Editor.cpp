@@ -461,7 +461,7 @@ void Editor::recordFrameGraph(GE::FrameGraphBuilder& builder)
 
     if (m_viewportReadbackFuture.valid() == false && m_viewportReadbackRequest) {
         auto readBackBuffer = builder.newBuffer(gfx::Buffer::Descriptor{
-            .size = static_cast<size_t>(m_viewportSize.first * m_viewportSize.second) * gfx::pixelFormatSize(gfx::PixelFormat::RG32Uint),
+            .size = static_cast<size_t>(m_viewportSize.first) * m_viewportSize.second * gfx::pixelFormatSize(gfx::PixelFormat::RG32Uint),
             .storageMode = gfx::ResourceStorageMode::hostVisible
         });
 
@@ -476,21 +476,27 @@ void Editor::recordFrameGraph(GE::FrameGraphBuilder& builder)
 
         m_viewportReadbackFuture = builder.readback(readBackBuffer, [
             mousePos=*m_viewportReadbackRequest,
-            pixelSize=gfx::pixelFormatSize(gfx::PixelFormat::RG32Uint),
-            viewportWidth = m_viewportSize.first,
+            viewportSize=m_viewportSize,
             pickingEntities = std::move(pickingEntities)
         ](std::span<std::byte> bytes) -> std::optional<GE::EntityID> {
-            const auto x = static_cast<size_t>(mousePos.first);
-            const auto y = static_cast<size_t>(mousePos.second);
-            const size_t offset = (y * viewportWidth + x) * pixelSize;
-            std::array<uint32_t, 2> words{};
-            assert(offset + sizeof(uint32_t) * words.size() <= bytes.size());
-            std::memcpy(words.data(), bytes.data() + offset, sizeof(uint32_t) * words.size());
-            const uint64_t token = uint64_t(words[0]) | (uint64_t(words[1]) << 32);
-            if (token == 0)
+            const auto [width, height] = viewportSize;
+            const auto [x, y] = mousePos;
+            if (x >= width || y >= height)
                 return std::nullopt;
-            assert(token <= pickingEntities.size());
-            return pickingEntities[token - 1];
+
+            constexpr size_t pixelSize = 2 * sizeof(uint32_t);
+            const uint64_t pixelIndex = uint64_t{y} * width + x;
+            if (pixelIndex >= bytes.size() / pixelSize)
+                return std::nullopt;
+
+            std::array<uint32_t, 2> words{};
+            const auto offset = static_cast<size_t>(pixelIndex) * pixelSize;
+            std::memcpy(words.data(), bytes.data() + offset, pixelSize);
+            const uint64_t token = uint64_t{words[0]} | (uint64_t{words[1]} << 32);
+            // Zero is background. Other tokens index the frame's entity table starting at one.
+            if (token == 0 || token > pickingEntities.size())
+                return std::nullopt;
+            return pickingEntities[static_cast<size_t>(token - 1)];
         });
 
         m_viewportReadbackRequest.reset();
