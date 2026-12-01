@@ -467,14 +467,12 @@ void Editor::renderImgui()
     if (ImGui::Begin("Entity inspector"))
     {
         ZoneScopedN("EntityInspectorWindow");
-        ImGui::PushItemWidth(-110);
         if (!m_selectedEntity)
             ImGui::TextUnformatted("No entity selected");
         else
         {
             renderComponentInspector(*m_selectedEntity, assetManager(), m_scriptLibrary.has_value() ? &m_scriptLibrary.value() : nullptr, ui.componentInspector);
         }
-        ImGui::PopItemWidth();
     }
     ImGui::End();
 

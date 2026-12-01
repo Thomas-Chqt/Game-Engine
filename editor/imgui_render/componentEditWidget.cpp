@@ -6,6 +6,8 @@
 
 #include <imgui.h>
 
+#include <algorithm>
+#include <initializer_list>
 #include <string>
 
 namespace GE_Editor
@@ -13,6 +15,14 @@ namespace GE_Editor
 
 namespace
 {
+
+float labelColumnWidth(std::initializer_list<const char*> labels)
+{
+    float width = 0.0f;
+    for (const char* label : labels)
+        width = std::max(width, ImGui::CalcTextSize(label, nullptr, true).x);
+    return width + ImGui::GetStyle().ItemInnerSpacing.x;
+}
 
 bool transformVector(const char* label, glm::vec3& value, float speed, float minimum, float maximum)
 {
@@ -68,17 +78,21 @@ void componentEditWidget<GE::TransformComponent>(GE::Entity entity, [[maybe_unus
 template<>
 void componentEditWidget<GE::CameraComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
 {
+    ImGui::PushItemWidth(-labelColumnWidth({"Field of view", "Near clip", "Far clip"}));
     auto& camera = entity.get<GE::CameraComponent>();
     float fov = glm::degrees(camera.fov);
     if (ImGui::DragFloat("Field of view", &fov, 0.1f, 1.0f, 179.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp))
         camera.fov = glm::radians(fov);
     ImGui::DragFloat("Near clip", &camera.zNear, 0.01f, 0.001f, camera.zFar - 0.001f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
     ImGui::DragFloat("Far clip", &camera.zFar, 0.1f, camera.zNear + 0.001f, 10000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::PopItemWidth();
 }
 
 template<>
 void componentEditWidget<GE::LightComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
 {
+    const bool point = entity.get<GE::LightComponent>().type == GE::LightComponent::Type::point;
+    ImGui::PushItemWidth(-labelColumnWidth({"Type", "Color", "Intensity", point ? "Attenuation" : ""}));
     auto typeToStr = [](const GE::LightComponent::Type& type){
         switch (type) {
             case GE::LightComponent::Type::directional: return "Directional";
@@ -107,6 +121,7 @@ void componentEditWidget<GE::LightComponent>(GE::Entity entity, [[maybe_unused]]
     ImGui::DragFloat("Intensity##LightComponent_intensity", &lightComponent.intentsity, 0.01, 0.0f, 1.0f);
     if (lightComponent.type == GE::LightComponent::Type::point)
         ImGui::DragFloat("Attenuation##LightComponent_attenuation", &lightComponent.attenuation, 0.01, 0.0f, 1.0f);
+    ImGui::PopItemWidth();
 }
 
 template<>
@@ -118,6 +133,10 @@ void componentEditWidget<GE::ScriptComponent>(GE::Entity entity, [[maybe_unused]
     }
 
     GE::ScriptComponent& scriptComponent = entity.get<GE::ScriptComponent>();
+    float labelWidth = labelColumnWidth({"Script"});
+    for (const auto& [name, value] : scriptComponent.parameters)
+        labelWidth = std::max(labelWidth, labelColumnWidth({name.c_str()}));
+    ImGui::PushItemWidth(-labelWidth);
     const char* previewValue = scriptComponent.name.empty() ? "none" : scriptComponent.name.c_str();
     if (ImGui::BeginCombo("Script##ScriptComponent_name", previewValue))
     {
@@ -176,6 +195,7 @@ void componentEditWidget<GE::ScriptComponent>(GE::Entity entity, [[maybe_unused]
             }
         }, vScriptValue);
     }
+    ImGui::PopItemWidth();
 }
 
 template<>
@@ -183,6 +203,7 @@ void componentEditWidget<GE::MeshComponent>(GE::Entity entity, [[maybe_unused]] 
 {
     GE::MeshComponent& mesh = entity.get<GE::MeshComponent>();
 
+    ImGui::PushItemWidth(-labelColumnWidth({"Mesh"}));
     if (ImGui::BeginCombo("Mesh##RegistredMesh", assetManager.assetName(mesh).data())) // NOLINT(bugprone-suspicious-stringview-data-usage)
     {
         for (const GE::AssetID& assetId : assetManager.assetIds() | std::views::filter([&](const GE::AssetID& id) { return assetManager.assetTypeIs<GE::Mesh>(id); }))
@@ -215,6 +236,7 @@ void componentEditWidget<GE::MeshComponent>(GE::Entity entity, [[maybe_unused]] 
         }
         ImGui::EndDragDropTarget();
     }
+    ImGui::PopItemWidth();
 }
 
 }
