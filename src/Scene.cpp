@@ -80,7 +80,7 @@ std::vector<std::shared_future<void>> loadEntityAssets(ECSRegistry& registry, As
             return;
         auto& handle = registry.get<MeshComponent>(id).mesh;
         if (!handle.lease)
-            handle.lease = AssetLease(&assets, handle.id);
+            handle.lease = assets.acquire<Mesh>(handle.id);
         completions.push_back(handle.lease.completion());
     };
     if (ids) {

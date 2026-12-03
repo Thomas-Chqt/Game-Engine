@@ -11,7 +11,6 @@
 #include <Game-Engine/Entity.hpp>
 
 #include <cassert>
-#include <ranges>
 #include <utility>
 
 namespace YAML
@@ -20,7 +19,7 @@ namespace YAML
 template<>
 struct convert<GE::Scene>
 {
-    static Node encode(const GE::Scene& rhs)
+    static Node encode(const GE::Scene& rhs, const GE_Editor::AssetSaveIndices& indices)
     {
         Node node;
         node["name"] = rhs.name();
@@ -28,20 +27,23 @@ struct convert<GE::Scene>
 
         if (rhs.ecsRegistry().entityCount() > 0)
         {
-            node["entities"] = rhs.ecsRegistry() | std::views::transform([&](GE::EntityID id) -> std::pair<GE::EntityID, std::vector<GE::ComponentVariant>> {
+            Node entities(NodeType::Sequence);
+            for (GE::EntityID id : rhs.ecsRegistry()) {
                 std::vector<GE::ComponentVariant> components;
                 GE::forEachType<GE::ECSComponentTypes>([&]<typename ComponentT>() {
                     if (rhs.ecsRegistry().template has<ComponentT>(id))
                         components.emplace_back(rhs.ecsRegistry().template get<ComponentT>(id));
                 });
-                return std::pair{id, std::move(components)};
-            }) | std::ranges::to<std::vector>();
+                entities.push_back(convert<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>::encode(
+                    {id, std::move(components)}, indices));
+            }
+            node["entities"] = entities;
         }
 
         return node;
     }
 
-    static bool decode(const Node& node, GE::Scene& rhs)
+    static bool decode(const Node& node, GE::Scene& rhs, const GE_Editor::AssetLoadIDs& ids)
     {
         if (!node.IsMap() || !node["name"])
             return false;
@@ -57,7 +59,10 @@ struct convert<GE::Scene>
 
         for (const Node& entityNode : node["entities"])
         {
-            const auto [entityId, components] = entityNode.as<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>();
+            std::pair<GE::EntityID, std::vector<GE::ComponentVariant>> decoded;
+            if (!convert<decltype(decoded)>::decode(entityNode, decoded, ids))
+                return false;
+            auto& [entityId, components] = decoded;
             rhs.ecsRegistry().registerEntityID(entityId);
             GE::Entity entity{&rhs.ecsRegistry(), entityId};
             for (const GE::ComponentVariant& component : components)
@@ -107,7 +112,7 @@ struct convert<GE_Editor::EditorCamera>
     }
 };
 
-Node convert<GE_Editor::Project>::encode(const GE_Editor::Project &rhs)
+Node convert<GE_Editor::Project>::encode(const GE_Editor::Project& rhs, const GE::AssetRegistry& registry)
 {
     Node node;
 
@@ -119,15 +124,17 @@ Node convert<GE_Editor::Project>::encode(const GE_Editor::Project &rhs)
     if (rhs.scriptLibPath.has_value())
         node["scriptLib"] = std::filesystem::path(*rhs.scriptLibPath).replace_extension().string();
 
-    if (rhs.registeredAssets.empty() == false)
-        node["registeredAssets"] = rhs.registeredAssets;
+    GE_Editor::AssetSaveIndices indices;
+    node["assets"] = GE_Editor::encodeAssetRecords(registry, indices);
 
     if (rhs.inputs.empty() == false)
         node["inputs"] = rhs.inputs;
 
-    node["scenes"] = rhs.scenes;
-
-    node["rootScene"] = rhs.rootScene;
+    Node scenes(NodeType::Sequence);
+    for (const auto& scene : rhs.scenes)
+        scenes.push_back(convert<GE::Scene>::encode(scene, indices));
+    node["scenes"] = scenes;
+    node["rootScene"] = convert<GE::Scene>::encode(rhs.rootScene, indices);
 
     node["editorCamera"] = rhs.editorCamera;
 
@@ -142,7 +149,7 @@ bool convert<GE_Editor::Project>::decode(const Node& node, GE_Editor::Project& r
 {
     if (!node.IsMap())
         return false;
-    if (!node["name"] || !node["scenes"] || !node["rootScene"] || !node["editorCamera"] || !node["imguiSettings"])
+    if (!node["name"] || !node["assets"] || !node["scenes"] || !node["rootScene"] || !node["editorCamera"] || !node["imguiSettings"])
         return false;
     if (!node["scenes"] || !node["scenes"].IsSequence())
         return false;
@@ -159,19 +166,24 @@ bool convert<GE_Editor::Project>::decode(const Node& node, GE_Editor::Project& r
         rhs.scriptLibPath = std::nullopt;
     }
 
-    rhs.registeredAssets = node["registeredAssets"]
-        ? node["registeredAssets"].as<std::vector<std::tuple<std::string, GE::VAssetLocation, GE::AssetID, std::vector<GE::AssetID>>>>()
-        : std::vector<std::tuple<std::string, GE::VAssetLocation, GE::AssetID, std::vector<GE::AssetID>>>{};
+    GE_Editor::AssetLoadIDs ids;
+    if (!GE_Editor::decodeAssetRecords(node["assets"], rhs.assets, ids))
+        return false;
 
     rhs.inputs = node["inputs"]
         ? node["inputs"].as<std::vector<std::pair<std::string, GE::VInput>>>()
         : std::vector<std::pair<std::string, GE::VInput>>{};
 
-    rhs.scenes = std::ranges::subrange(node["scenes"].begin(), node["scenes"].end())
-        | std::views::transform([](const Node& node){ return node.as<GE::Scene>(); })
-        | std::ranges::to<std::vector>();
+    rhs.scenes.clear();
+    for (const Node& sceneNode : node["scenes"]) {
+        GE::Scene scene;
+        if (!convert<GE::Scene>::decode(sceneNode, scene, ids))
+            return false;
+        rhs.scenes.push_back(std::move(scene));
+    }
 
-    rhs.rootScene = node["rootScene"].as<GE::Scene>();
+    if (!convert<GE::Scene>::decode(node["rootScene"], rhs.rootScene, ids))
+        return false;
 
     rhs.editorCamera = node["editorCamera"].as<GE_Editor::EditorCamera>();
 

@@ -53,7 +53,7 @@ GE::Scene makeDefaultCubeScene(std::string_view name)
     GE::Entity cube{&scene.ecsRegistry(), scene.ecsRegistry().newEntityID()};
     cube.emplace<GE::NameComponent>("cube");
     cube.emplace<GE::TransformComponent>();
-    cube.emplace<GE::MeshComponent>(GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID});
+    cube.emplace<GE::MeshComponent>(GE::AssetHandle<GE::Mesh>{.id = GE::BUILT_IN_CUBE_ID});
 
     GE::Entity camera{&scene.ecsRegistry(), scene.ecsRegistry().newEntityID()};
     camera.emplace<GE::NameComponent>("camera");

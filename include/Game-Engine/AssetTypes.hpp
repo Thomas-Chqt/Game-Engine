@@ -1,19 +1,22 @@
 #pragma once
 
-#include "Game-Engine/Material.hpp"
-#include "Game-Engine/Mesh.hpp"
+#include "Game-Engine/AssetDefinitions.hpp"
 #include "Game-Engine/TypeList.hpp"
 
 #include <Graphics/Texture.hpp>
 
+#include <cstdint>
 #include <string_view>
 
 namespace GE
 {
 
+struct Mesh;
+struct Material;
+
 using AssetTypes = TypeList<Mesh, Material, gfx::Texture>;
 
-enum AssetType :uint8_t { mesh, material, texture };
+enum class AssetType : uint8_t { mesh, material, texture };
 
 template<typename T>
 concept Asset = IsTypeInList<T, AssetTypes>;
@@ -24,6 +27,7 @@ struct AssetTraits;
 template<>
 struct AssetTraits<Mesh>
 {
+    using Definition = MeshDefinition;
     static constexpr std::string_view name = "Mesh";
     static constexpr AssetType type = AssetType::mesh;
 };
@@ -31,6 +35,7 @@ struct AssetTraits<Mesh>
 template<>
 struct AssetTraits<Material>
 {
+    using Definition = MaterialDefinition;
     static constexpr std::string_view name = "Material";
     static constexpr AssetType type = AssetType::material;
 };
@@ -38,6 +43,7 @@ struct AssetTraits<Material>
 template<>
 struct AssetTraits<gfx::Texture>
 {
+    using Definition = TextureDefinition;
     static constexpr std::string_view name = "Texture";
     static constexpr AssetType type = AssetType::texture;
 };

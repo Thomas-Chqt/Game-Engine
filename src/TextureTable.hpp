@@ -9,8 +9,6 @@
 #ifndef TEXTURETABLE_HPP
 #define TEXTURETABLE_HPP
 
-#include "Game-Engine/AssetManager.hpp"
-
 #include <Graphics/Device.hpp>
 #include <Graphics/ParameterBlock.hpp>
 #include <Graphics/ParameterBlockLayout.hpp>
@@ -36,10 +34,8 @@ public:
 
     TextureTable(gfx::ParameterBlock*, uint32_t bindingIndex);
 
-    uint32_t textureIndex(AssetID) const;
-
-    void addTexture(AssetID, const std::shared_ptr<gfx::Texture>&);
-    void removeTexture(AssetID);
+    // Reuse a slot for the same loaded resource. Recycle only after frame use ends.
+    uint32_t getOrRegister(const std::shared_ptr<gfx::Texture>&);
 
     ~TextureTable() = default;
 
@@ -47,7 +43,7 @@ private:
     gfx::ParameterBlock* m_parameterBlock;
     uint32_t m_bindingIndex;
 
-    std::map<AssetID, uint32_t> m_textureIndices;
+    std::map<std::weak_ptr<gfx::Texture>, uint32_t, std::owner_less<>> m_textureIndices;
     std::set<uint32_t> m_freeTextureIndices;
 
     mutable std::mutex m_mutex;

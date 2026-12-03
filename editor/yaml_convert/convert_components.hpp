@@ -1,5 +1,7 @@
 #pragma once
 
+#include "convert_asset.hpp"
+
 #include <Game-Engine/Components.hpp>
 
 #include <yaml-cpp/yaml.h>
@@ -85,8 +87,10 @@ struct convert<std::optional<GE::EntityID>>
 template<>
 struct convert<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>
 {
-    static Node encode(const std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>& rhs);
-    static bool decode(const Node& node, std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>& rhs);
+    static Node encode(const std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>& rhs,
+        const GE_Editor::AssetSaveIndices& indices = {});
+    static bool decode(const Node& node, std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>& rhs,
+        const GE_Editor::AssetLoadIDs& ids = {});
 };
 
 }

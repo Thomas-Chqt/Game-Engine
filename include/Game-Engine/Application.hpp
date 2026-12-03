@@ -10,7 +10,9 @@
 #ifndef APPLICATION_HPP
 #define APPLICATION_HPP
 
+#include "Game-Engine/AssetContainerCache.hpp"
 #include "Game-Engine/AssetManager.hpp"
+#include "Game-Engine/AssetRegistry.hpp"
 #include "Game-Engine/Event.hpp"
 #include "Game-Engine/Export.hpp"
 #include "Game-Engine/FrameGraph.hpp"
@@ -38,6 +40,7 @@ public:
 
     inline Window& window() { return *m_window; }
     inline gfx::Device& device() { return *m_device; }
+    inline AssetRegistry& assetRegistry() { return m_assetRegistry; }
     inline AssetManager& assetManager() { return *m_assetManager; }
 
     void run();
@@ -58,8 +61,10 @@ private:
     std::unique_ptr<Window> m_window = nullptr;
     std::unique_ptr<gfx::Device> m_device = nullptr;
     ThreadPool m_threadPool;
-    std::unique_ptr<Renderer> m_renderer = nullptr;
+    AssetContainerCache m_assetContainers;
+    AssetRegistry m_assetRegistry;
     std::unique_ptr<AssetManager> m_assetManager = nullptr;
+    std::unique_ptr<Renderer> m_renderer = nullptr;
 
     bool m_running = false;
     std::vector<InputContext*> m_inputContextStack;

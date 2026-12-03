@@ -47,7 +47,6 @@
 #include <memory>
 #include <functional>
 #include <print>
-#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -216,8 +215,8 @@ void Editor::loadProject(Project&& project)
     m_resourceDir = std::move(project.resourceDir);
     m_scriptLibPath = std::move(project.scriptLibPath);
 
-    for (auto& [name, location, id, dependentAssets] : project.registeredAssets)
-        assetManager().registerAsset(id, name, location, dependentAssets);
+    assetRegistry() = std::move(project.assets);
+    GE::registerBuiltInAssets(assetRegistry());
     m_gameInputs = project.inputs;
 
     m_scenes = std::move(project.scenes);
@@ -246,47 +245,11 @@ void Editor::saveProject()
 {
     assert(m_projectFilePath.has_value() && m_projectFilePath->empty() == false);
 
-    std::map<GE::AssetID, std::tuple<std::string, GE::VAssetLocation, std::vector<GE::AssetID>>> registeredAssets;
-
-    auto addRegisteredAsset = [&assets = assetManager(), &registeredAssets](this auto&& self, GE::AssetID id) -> void {
-        for (GE::AssetID childId : assets.assetDependencies(id))
-            self(childId);
-        if (assets.assetLocation(id).has_value()) {
-            registeredAssets.try_emplace(id,
-                std::string(assets.assetName(id)),
-                assets.assetLocation(id).value(),
-                assets.assetDependencies(id) | std::ranges::to<std::vector>()
-            );
-        }
-    };
-
-    std::set<GE::AssetID> topAssetIds;
-    auto collectSceneAssets = [&](const GE::Scene& scene) {
-        for (const auto& [mesh] : scene.ecsRegistry() | GE::const_ECSView<GE::MeshComponent>())
-            topAssetIds.insert(mesh.mesh.id);
-    };
-    for (const auto& scene : m_scenes)
-        collectSceneAssets(scene);
-    assert(m_editorRootScene);
-    collectSceneAssets(*m_editorRootScene);
-
-    for (GE::AssetID id : topAssetIds | std::views::filter([&](GE::AssetID id) { return assetManager().assetLocation(id).has_value(); }))
-        addRegisteredAsset(id);
-
     Project project{
         .name = m_projectName,
 
         .resourceDir = m_resourceDir,
         .scriptLibPath = m_scriptLibPath,
-
-        .registeredAssets = registeredAssets | std::views::transform([](const auto& pair) -> std::tuple<std::string, GE::VAssetLocation, GE::AssetID, std::vector<GE::AssetID>> {
-            return std::make_tuple(
-                std::get<0>(pair.second),
-                std::get<1>(pair.second),
-                pair.first,
-                std::get<2>(pair.second)
-            );
-        }) | std::ranges::to<std::vector>(),
 
         .inputs = m_gameInputs,
 
@@ -308,7 +271,7 @@ void Editor::saveProject()
         throw std::runtime_error("failed to open project file for writing");
 
     YAML::Emitter out;
-    out << YAML::convert<Project>::encode(project);
+    out << YAML::convert<Project>::encode(project, assetRegistry());
     if (!out.good())
         throw std::runtime_error("failed to serialize project");
 
@@ -331,7 +294,13 @@ void Editor::insertScene(std::string_view name)
     assert(m_editorRootScene);
     const auto source = std::ranges::find_if(m_scenes, [&](const GE::Scene& scene) { return scene.name() == name; });
     assert(source != m_scenes.end());
-    const auto ids = m_editorRootScene->insert(*source);
+    insertScene(*source);
+}
+
+void Editor::insertScene(const GE::Scene& source)
+{
+    assert(m_editorRootScene);
+    const auto ids = m_editorRootScene->insert(source);
     const auto insertedIds = ids | std::views::values | std::ranges::to<std::vector>();
     GE::loadEntityAssets(m_editorRootScene->ecsRegistry(), assetManager(), std::span<const GE::EntityID>(insertedIds));
 }

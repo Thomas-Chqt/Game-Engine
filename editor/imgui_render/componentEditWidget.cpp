@@ -1,6 +1,10 @@
 #include "Game-Engine/Components.hpp"
 #include "imgui_render.hpp"
 
+#include <Game-Engine/GltfImporter.hpp>
+
+#include <utility>
+
 #include <glm/gtc/quaternion.hpp>
 
 #include <imgui.h>
@@ -12,7 +16,7 @@ namespace GE_Editor
 {
 
 template<>
-void componentEditWidget<GE::NameComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
+void componentEditWidget<GE::NameComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
 {
     GE::NameComponent& nameComponent = entity.get<GE::NameComponent>();
     strBuff<32>(nameComponent.name, [&](char* cstr){
@@ -22,7 +26,7 @@ void componentEditWidget<GE::NameComponent>(GE::Entity entity, [[maybe_unused]] 
 }
 
 template<>
-void componentEditWidget<GE::TransformComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
+void componentEditWidget<GE::TransformComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
 {
     GE::TransformComponent& transform = entity.get<GE::TransformComponent>();
 
@@ -48,7 +52,7 @@ void componentEditWidget<GE::TransformComponent>(GE::Entity entity, [[maybe_unus
 }
 
 template<>
-void componentEditWidget<GE::CameraComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
+void componentEditWidget<GE::CameraComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
 {
     GE::CameraComponent& cameraComponent = entity.get<GE::CameraComponent>();
 
@@ -58,7 +62,7 @@ void componentEditWidget<GE::CameraComponent>(GE::Entity entity, [[maybe_unused]
 }
 
 template<>
-void componentEditWidget<GE::LightComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
+void componentEditWidget<GE::LightComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
 {
     auto typeToStr = [](const GE::LightComponent::Type& type){
         switch (type) {
@@ -91,7 +95,7 @@ void componentEditWidget<GE::LightComponent>(GE::Entity entity, [[maybe_unused]]
 }
 
 template<>
-void componentEditWidget<GE::ScriptComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary* scriptLibrary)
+void componentEditWidget<GE::ScriptComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary* scriptLibrary)
 {
     if (scriptLibrary == nullptr) {
         ImGui::TextDisabled("No script library loaded"); // NOLINT(cppcoreguidelines-pro-type-vararg)
@@ -160,19 +164,23 @@ void componentEditWidget<GE::ScriptComponent>(GE::Entity entity, [[maybe_unused]
 }
 
 template<>
-void componentEditWidget<GE::MeshComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetManager& assetManager, [[maybe_unused]] const GE::ScriptLibrary*)
+void componentEditWidget<GE::MeshComponent>(GE::Entity entity, GE::AssetRegistry& registry, GE::AssetManager& assetManager, const GE::ScriptLibrary*)
 {
     GE::MeshComponent& mesh = entity.get<GE::MeshComponent>();
+    const auto* current = registry.find(mesh.mesh.id);
 
-    if (ImGui::BeginCombo("Mesh##RegistredMesh", assetManager.assetName(mesh.mesh.id).data())) // NOLINT(bugprone-suspicious-stringview-data-usage)
+    if (ImGui::BeginCombo("Mesh##RegistredMesh", current ? current->name.c_str() : "Missing asset"))
     {
-        for (const GE::AssetID& assetId : assetManager.assetIds() | std::views::filter([&](const GE::AssetID& id) { return assetManager.assetTypeIs<GE::Mesh>(id); }))
+        for (GE::AssetID id : registry.ids())
         {
-            const bool is_selected = (assetId == mesh.mesh.id);
-            if (ImGui::Selectable(assetManager.assetName(assetId).data(), is_selected)) { // NOLINT(bugprone-suspicious-stringview-data-usage)
+            const auto* record = registry.find(id);
+            if (!record || record->type() != GE::AssetType::mesh)
+                continue;
+            const bool is_selected = (id == mesh.mesh.id);
+            if (ImGui::Selectable(record->name.c_str(), is_selected)) {
                 mesh.mesh = {
-                    .id=assetId,
-                    .lease=GE::AssetLease(&assetManager, assetId)
+                    .id = id,
+                    .lease = assetManager.acquire<GE::Mesh>(id)
                 };
             }
             if (is_selected)
@@ -187,17 +195,11 @@ void componentEditWidget<GE::MeshComponent>(GE::Entity entity, [[maybe_unused]] 
         {
             assert(payload->DataSize > 0);
             std::filesystem::path path = std::string_view(static_cast<const char*>(payload->Data), static_cast<std::size_t>(payload->DataSize - 1));
-            assetManager.importGltf(path);
-            const GE::AssetID id = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{
-                .containerPath=path,
-                .index=0
-            }));
-            if (mesh.mesh.id != id)
-            {
-                mesh.mesh = {
-                    .id=id,
-                    .lease=GE::AssetLease(&assetManager, id)
-                };
+            GE::GltfImporter importer(path);
+            if (!importer.meshes().empty()) {
+                const GE::AssetID id = importer.meshes().front();
+                std::move(importer).commit(registry);
+                mesh.mesh = {.id = id, .lease = assetManager.acquire<GE::Mesh>(id)};
             }
         }
         ImGui::EndDragDropTarget();

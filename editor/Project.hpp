@@ -12,8 +12,7 @@
 #include "EditorCamera.hpp"
 #include "Game-Engine/Input.hpp"
 
-#include <Game-Engine/AssetLocation.hpp>
-#include <Game-Engine/AssetManager.hpp>
+#include <Game-Engine/AssetRegistry.hpp>
 #include <Game-Engine/Entity.hpp>
 #include <Game-Engine/Game.hpp>
 #include <Game-Engine/InputContext.hpp>
@@ -22,7 +21,6 @@
 #include <filesystem>
 #include <optional>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -36,7 +34,7 @@ struct Project
     std::optional<std::filesystem::path> resourceDir;
     std::optional<std::filesystem::path> scriptLibPath;
 
-    std::vector<std::tuple<std::string, GE::VAssetLocation, GE::AssetID, std::vector<GE::AssetID>>> registeredAssets;
+    GE::AssetRegistry assets;
 
     std::vector<std::pair<std::string, GE::VInput>> inputs;
 

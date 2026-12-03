@@ -12,7 +12,6 @@
 
 #include "Game-Engine/Export.hpp"
 #include "Game-Engine/FrameGraph.hpp"
-#include "Game-Engine/AssetManager.hpp"
 #include "Graphics/ParameterBlock.hpp"
 
 #include <Graphics/Device.hpp>
@@ -49,7 +48,7 @@ public:
     Renderer(const Renderer&) = delete;
     Renderer(Renderer&&) = delete;
 
-    Renderer(gfx::Device*, AssetManager*, gfx::Surface*);
+    Renderer(gfx::Device*, gfx::Surface*);
 
     FrameGraphBuilder newFrameGraphBuilder();
     void renderFrame(FrameGraph);
@@ -75,7 +74,6 @@ private:
     };
 
     gfx::Device* m_device;
-    AssetManager* m_assetManager;
     gfx::Surface* m_surface;
     [[maybe_unused]] gfx::tracy::TracyGfxCtx* m_tracyGfxCtx;
 

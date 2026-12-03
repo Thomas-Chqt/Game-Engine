@@ -10,16 +10,12 @@
 #include "ImGuizmo.h"
 #include "imgui_render/imgui_render.hpp"
 
-#include <Game-Engine/AssetContainer.hpp>
-#include <Game-Engine/AssetLocation.hpp>
 #include <Game-Engine/AssetManager.hpp>
 #include <Game-Engine/Components.hpp>
 #include <Game-Engine/ECSRegistry.hpp>
 #include <Game-Engine/Entity.hpp>
+#include <Game-Engine/GltfImporter.hpp>
 #include <Game-Engine/Scene.hpp>
-
-#include <fastgltf/math.hpp>
-#include <fastgltf/types.hpp>
 
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/matrix_decompose.hpp>
@@ -72,85 +68,6 @@ bool isGltfPath(const std::filesystem::path& path)
     std::string extension = path.extension().string();
     std::ranges::transform(extension, extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return extension == ".gltf" || extension == ".glb";
-}
-
-std::string gltfNodeName(const fastgltf::Asset& asset, const std::filesystem::path& path, std::size_t nodeIndex)
-{
-    const fastgltf::Node& node = asset.nodes.at(nodeIndex);
-    if (node.name.empty() == false)
-        return std::string(node.name);
-    if (node.meshIndex.has_value() && asset.meshes.at(*node.meshIndex).name.empty() == false)
-        return std::string(asset.meshes.at(*node.meshIndex).name);
-    return std::format("{}#node{}", path.stem().string(), nodeIndex);
-}
-
-std::tuple<glm::vec3, glm::quat, glm::vec3> gltfNodeLocalTransform(const fastgltf::Node& node)
-{
-    if (const fastgltf::TRS* nodeTRS = std::get_if<fastgltf::TRS>(&node.transform)) {
-        const glm::vec3 position = glm::make_vec3(nodeTRS->translation.data());
-        const glm::quat rotation(nodeTRS->rotation.w(), nodeTRS->rotation.x(), nodeTRS->rotation.y(), nodeTRS->rotation.z());
-        const glm::vec3 scale = glm::make_vec3(nodeTRS->scale.data());
-        return {position, rotation, scale};
-    }
-
-    if (const fastgltf::math::fmat4x4* nodeTransform = std::get_if<fastgltf::math::fmat4x4>(&node.transform)) {
-        glm::vec3 position;
-        glm::quat rotation;
-        glm::vec3 scale;
-        [[maybe_unused]] glm::vec3 skew;
-        [[maybe_unused]] glm::vec4 perspective;
-        glm::decompose(glm::make_mat4x4(nodeTransform->data()), scale, rotation, position, skew, perspective);
-        return {position, rotation, scale};
-    }
-
-    std::unreachable();
-}
-
-void importDroppedGltf(const std::filesystem::path& path, GE::AssetManager& assetManager, GE::Scene& scene)
-{
-    assert(isGltfPath(path));
-
-    std::shared_ptr<GE::AssetContainer> container = assetManager.assetContainer(path);
-
-    assetManager.importGltf(path);
-
-    auto* gltfContainer = dynamic_cast<GE::GltfAssetContainer*>(container.get());
-    assert(gltfContainer);
-
-    const fastgltf::Asset& asset = gltfContainer->asset();
-    assert(asset.scenes.empty() == false);
-    const fastgltf::Scene& gltfScene = asset.defaultScene ? asset.scenes[*asset.defaultScene] : asset.scenes.front();
-
-    auto createEntity = [&](this auto&& self, std::size_t nodeIndex, std::optional<GE::Entity> parent) -> GE::Entity
-    {
-        const fastgltf::Node& node = asset.nodes.at(nodeIndex);
-        GE::Entity entity = scene.newEntity(gltfNodeName(asset, path, nodeIndex));
-        const auto [position, rotation, scale] = gltfNodeLocalTransform(node);
-        entity.emplace<GE::TransformComponent>(position, rotation, scale);
-
-        if (parent.has_value())
-            parent->addChild(entity);
-
-        if (node.meshIndex.has_value()) {
-            const GE::AssetLocation<GE::Mesh> meshLocation{
-                .containerPath = path,
-                .index = *node.meshIndex
-            };
-            const GE::AssetID meshAssetId = assetManager.assetId(GE::VAssetLocation(meshLocation));
-            entity.emplace<GE::MeshComponent>(GE::AssetHandle{
-                .id=meshAssetId,
-                .lease=GE::AssetLease(&assetManager, meshAssetId)
-            });
-        }
-
-        for (std::size_t childNodeIndex : node.children)
-            self(childNodeIndex, entity);
-
-        return entity;
-    };
-
-    for (std::size_t nodeIndex : gltfScene.nodeIndices)
-        createEntity(nodeIndex, std::nullopt).updateTransformHierarchy();
 }
 
 } // namespace
@@ -278,8 +195,11 @@ void Editor::renderImgui()
             {
                 assert(payload->DataSize > 0);
                 std::filesystem::path path = std::string_view(static_cast<const char*>(payload->Data), static_cast<std::size_t>(payload->DataSize - 1));
-                if (isGltfPath(path))
-                    importDroppedGltf(path, assetManager(), *m_editorRootScene);
+                if (isGltfPath(path)) {
+                    GE::GltfImporter importer(path);
+                    GE::Scene scene = std::move(importer).commit(assetRegistry());
+                    insertScene(scene);
+                }
             }
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("scene_dnd");
                 payload && payload->IsDelivery() && m_game.has_value() == false && m_editorRootScene.has_value())
@@ -429,7 +349,7 @@ void Editor::renderImgui()
         ImGui::SetNextWindowSize(ImVec2(viewport->Size.x * 0.65f, viewport->Size.y * 0.45f), ImGuiCond_FirstUseEver);
 
         if (ImGui::Begin("Asset manager", &assetManagerWindowOpen))
-            renderAssetManagerDebugWindow(assetManager());
+            renderAssetManagerDebugWindow(assetRegistry(), assetManager());
         ImGui::End();
     }
 
@@ -447,7 +367,7 @@ void Editor::renderImgui()
                     m_selectedEntity->remove<ComponentT>();
                 }))
                 {
-                    componentEditWidget<ComponentT>(*m_selectedEntity, assetManager(), m_scriptLibrary.has_value() ? &m_scriptLibrary.value() : nullptr);
+                    componentEditWidget<ComponentT>(*m_selectedEntity, assetRegistry(), assetManager(), m_scriptLibrary.has_value() ? &m_scriptLibrary.value() : nullptr);
                 }
             });
 
@@ -464,7 +384,7 @@ void Editor::renderImgui()
                         m_selectedEntity->emplace<ComponentT>();
                         if constexpr (std::same_as<ComponentT, GE::MeshComponent>) {
                             auto& mesh = m_selectedEntity->get<GE::MeshComponent>().mesh;
-                            mesh.lease = GE::AssetLease(&assetManager(), mesh.id);
+                            mesh.lease = assetManager().acquire<GE::Mesh>(mesh.id);
                         }
                     }
                 });

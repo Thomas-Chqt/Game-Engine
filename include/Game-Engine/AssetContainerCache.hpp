@@ -2,7 +2,6 @@
 
 #include "Game-Engine/AssetContainerBase.hpp"
 
-#include <cassert>
 #include <concepts>
 #include <memory>
 #include <filesystem>
@@ -34,21 +33,13 @@ public:
 template<std::derived_from<AssetContainerBase> AssetContainer>
 std::shared_ptr<AssetContainer> AssetContainerCache::acquire(const std::filesystem::path& path)
 {
-    auto it = m_containers.find(path);
-    if (it == m_containers.end()) {
-        std::shared_ptr<AssetContainer> newContainer = std::make_shared<AssetContainer>(path);
-        [[maybe_unused]] auto [newIt, inserted] = m_containers.insert(newContainer);
-        assert(inserted);
-        return newContainer;
-    }
-    if (auto lockedShared = it->second.lock()) {
-        assert(typeid(lockedShared.get()) == typeid(AssetContainer));
-        std::shared_ptr<AssetContainer> container = std::static_pointer_cast<AssetContainer>(lockedShared);
-        return container;
-    }
-    std::shared_ptr<AssetContainer> newContainer = std::make_shared<AssetContainer>(path);
-    it->second = newContainer;
-    return newContainer;
+    auto& entry = m_containers[path];
+    if (auto existing = std::dynamic_pointer_cast<AssetContainer>(entry.lock()))
+        return existing;
+
+    auto container = std::make_shared<AssetContainer>(path);
+    entry = container;
+    return container;
 }
 
 }

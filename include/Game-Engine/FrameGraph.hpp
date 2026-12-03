@@ -9,7 +9,6 @@
 #ifndef FRAMEGRAPH_HPP
 #define FRAMEGRAPH_HPP
 
-#include "Game-Engine/AssetManager.hpp"
 #include "Graphics/Device.hpp"
 
 #include <Graphics/Buffer.hpp>
@@ -109,7 +108,6 @@ struct FramePass
     struct ExecuteContext
     {
         gfx::Device& device;
-        AssetManager& assetManager;
         gfx::CommandBuffer& commandBuffer;
         gfx::ParameterBlockPool& parameterBlockPool;
         std::shared_ptr<gfx::ParameterBlock> textureTableBlock;
@@ -148,7 +146,7 @@ public:
     FrameGraphBuilder(const FrameGraphBuilder&) = delete;
     FrameGraphBuilder(FrameGraphBuilder&&) = default;
 
-    FrameGraphBuilder(TextureTable*, AssetManager*);
+    explicit FrameGraphBuilder(TextureTable*);
 
     FrameGraph::TextureRef newTexture(const gfx::Texture::Descriptor&);
     FrameGraph::TextureRef newTexture(std::pair<uint32_t, uint32_t> size, gfx::PixelFormat);
@@ -180,8 +178,7 @@ public:
     auto readback(FrameGraph::BufferRef, F&&)
         -> std::future<std::invoke_result_t<F, std::span<std::byte>>>;
 
-    AssetManager& assetManager() const;
-    uint32_t textureIndex(AssetID) const;
+    uint32_t textureIndex(const std::shared_ptr<gfx::Texture>&) const;
 
     FrameGraph build() &&;
 
@@ -189,7 +186,6 @@ public:
 
 private:
     TextureTable* m_textureTable;
-    AssetManager* m_assetManager;
     FrameGraph m_frameGraph;
     std::map<std::string, FrameGraph::TextureRef, std::less<>> m_textureNames;
     size_t m_nextOffset = 0;

@@ -67,6 +67,7 @@ private:
     void processDropedFiles();
     void renderImgui();
     void insertScene(std::string_view);
+    void insertScene(const GE::Scene&);
 
     std::unique_ptr<void, std::function<void(void*)>> m_imguiGuard;
 

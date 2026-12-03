@@ -94,7 +94,7 @@ TEST(ECSRegistryInsertionTest, copiesAllArchetypesAndCanInsertTheSameSourceTwice
     source.emplace<GE::NameComponent>(named, "named");
     source.emplace<InsertionValue>(named, std::vector<int>{1, 2, 3});
     const auto mesh = source.newEntityID();
-    source.emplace<GE::MeshComponent>(mesh, GE::AssetHandle{.id = 42});
+    source.emplace<GE::MeshComponent>(mesh, GE::AssetHandle<GE::Mesh>{.id = GE::BUILT_IN_CUBE_ID});
 
     // Existing source UUIDs may already be present in the destination.
     GE::ECSRegistry destination = source;
@@ -119,7 +119,7 @@ TEST(ECSRegistryInsertionTest, copiesAllArchetypesAndCanInsertTheSameSourceTwice
         }
         EXPECT_FALSE(destination.has<GE::NameComponent>(mapping.at(empty)));
         EXPECT_FALSE(destination.has<GE::MeshComponent>(mapping.at(empty)));
-        EXPECT_EQ(destination.get<GE::MeshComponent>(mapping.at(mesh)).mesh.id, 42);
+        EXPECT_EQ(destination.get<GE::MeshComponent>(mapping.at(mesh)).mesh.id, GE::BUILT_IN_CUBE_ID);
         EXPECT_EQ(destination.get<InsertionValue>(mapping.at(named)).values, (std::vector<int>{1, 2, 3}));
     }
 
@@ -227,13 +227,13 @@ TEST(ECSRegistryInsertionTest, bulkCopiesKeepColumnsAlignedAfterSourceRowSwaps)
         source.emplace<GE::NameComponent>(id, std::to_string(value));
         source.emplace<InsertionValue>(id, std::vector<int>{value, value * 2});
         if (value % 3 == 0)
-            source.emplace<GE::MeshComponent>(id, GE::AssetHandle{.id = static_cast<GE::AssetID>(value)});
+            source.emplace<GE::MeshComponent>(id, GE::AssetHandle<GE::Mesh>{.id = id});
     }
     // Moving and erasing entities changes dense column order independently of
     // both UUID hash maps. All columns must still follow the copied ID column.
     source.deleteEntityID(originals[7]);
     source.remove<GE::MeshComponent>(originals[6]);
-    source.emplace<GE::MeshComponent>(originals[5], GE::AssetHandle{.id = 5});
+    source.emplace<GE::MeshComponent>(originals[5], GE::AssetHandle<GE::Mesh>{.id = originals[5]});
 
     GE::ECSRegistry destination;
     const auto existing = destination.newEntityID();

@@ -484,14 +484,12 @@ std::shared_ptr<gfx::Texture> createBrdfLut(gfx::Device& device, gfx::ShaderLib&
 
 }
 
-Renderer::Renderer(gfx::Device* device, AssetManager* assetManager, gfx::Surface* surface)
+Renderer::Renderer(gfx::Device* device, gfx::Surface* surface)
     : m_device(device)
-    , m_assetManager(assetManager)
     , m_surface(surface)
     , m_tracyGfxCtx(TracyGFXContext(*m_device))
 {
     assert(m_device);
-    assert(m_assetManager);
     assert(m_surface);
 
     auto environmentPrecomputeSlib = m_device->newShaderLib(SHADER_DIR "/equirectangularToCubemap.slib");
@@ -572,7 +570,6 @@ Renderer::Renderer(gfx::Device* device, AssetManager* assetManager, gfx::Surface
         .mipFilter = gfx::SamplerMipFilter::Linear
     })));
     m_textureTable = std::make_shared<TextureTable>(m_textureTableBlock.get(), 1);
-    m_assetManager->attachTextureTable(m_textureTable);
 
     m_frameDataBlockLayout = m_device->newParameterBlockLayout({
         .bindings = {
@@ -639,7 +636,7 @@ Renderer::Renderer(gfx::Device* device, AssetManager* assetManager, gfx::Surface
 
 FrameGraphBuilder Renderer::newFrameGraphBuilder()
 {
-    return {m_textureTable.get(), m_assetManager};
+    return FrameGraphBuilder(m_textureTable.get());
 }
 
 void Renderer::renderFrame(FrameGraph frameGraph)
@@ -750,7 +747,6 @@ void Renderer::renderFrame(FrameGraph frameGraph)
 
         FramePass::ExecuteContext framePassContext = {
             .device = *m_device,
-            .assetManager = *m_assetManager,
             .commandBuffer = *commandBuffer,
             .parameterBlockPool = *cfd.parameterBlockPool,
             .textureTableBlock = m_textureTableBlock,

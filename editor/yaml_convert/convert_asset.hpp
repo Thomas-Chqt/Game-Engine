@@ -1,17 +1,25 @@
 #pragma once
 
-#include <Game-Engine/AssetManager.hpp>
+#include <Game-Engine/AssetID.hpp>
 
 #include <yaml-cpp/yaml.h>
 
-namespace YAML
+#include <cstddef>
+#include <unordered_map>
+#include <vector>
+
+namespace GE { class AssetRegistry; }
+
+namespace GE_Editor
 {
 
-template<>
-struct convert<std::tuple<std::string, GE::VAssetLocation, GE::AssetID, std::vector<GE::AssetID>>>
-{
-    static Node encode(const std::tuple<std::string, GE::VAssetLocation, GE::AssetID, std::vector<GE::AssetID>>& rhs);
-    static bool decode(const Node& node, std::tuple<std::string, GE::VAssetLocation, GE::AssetID, std::vector<GE::AssetID>>& rhs);
-};
+using AssetSaveIndices = std::unordered_map<GE::AssetID, std::size_t>;
+using AssetLoadIDs = std::vector<GE::AssetID>;
+
+// Assign all file-local indices before encoding records or scene components.
+YAML::Node encodeAssetRecords(const GE::AssetRegistry&, AssetSaveIndices&);
+
+// Allocate project UUIDs and resolve built-in entries before decoding references.
+bool decodeAssetRecords(const YAML::Node&, GE::AssetRegistry&, AssetLoadIDs&);
 
 }

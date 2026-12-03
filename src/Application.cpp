@@ -77,8 +77,9 @@ Application::Application()
     if (m_window->surface()->supportedPresentModes(*m_device).contains(gfx::PresentMode::fifo) == false)
         throw std::runtime_error("surface does not support the fifo present mode");
 
-    m_assetManager = std::make_unique<AssetManager>(m_device.get(), &m_threadPool);
-    m_renderer = std::make_unique<Renderer>(m_device.get(), m_assetManager.get(), m_window->surface());
+    registerBuiltInAssets(m_assetRegistry);
+    m_assetManager = std::make_unique<AssetManager>(m_assetRegistry, *m_device, m_threadPool, m_assetContainers);
+    m_renderer = std::make_unique<Renderer>(m_device.get(), m_window->surface());
 }
 
 void Application::run()

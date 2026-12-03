@@ -23,6 +23,8 @@
 namespace GE
 {
 
+struct Material;
+
 struct Vertex
 {
     glm::vec3 pos;
@@ -36,12 +38,18 @@ struct SubMesh
     std::string name;
     std::shared_ptr<gfx::Buffer> vertexBuffer;
     std::shared_ptr<gfx::Buffer> indexBuffer;
-    AssetHandle material;
+    AssetHandle<Material> material;
 };
 
 struct Mesh
 {
     std::vector<SubMesh> subMeshes;
+
+    void visitAssetHandles(auto&& visit)
+    {
+        for (auto& subMesh : subMeshes)
+            visit(subMesh.material);
+    }
 };
 
 }

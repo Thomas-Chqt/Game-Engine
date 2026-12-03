@@ -8,7 +8,6 @@
 
 #include "Game-Engine/BuiltInPasses.hpp"
 
-#include "Game-Engine/AssetManager.hpp"
 #include "Game-Engine/Components.hpp"
 #include "Game-Engine/ECSView.hpp"
 #include "Game-Engine/ECSRegistry.hpp"
@@ -101,7 +100,6 @@ void TexturedGeometryPass::record(FrameGraphBuilder& builder) const
 
     assert(m_scene);
     const Scene& scene = *m_scene;
-    AssetManager& assetManager = builder.assetManager();
 
     uint32_t directionalLightCount = 0;
     uint32_t pointLightCount = 0;
@@ -182,11 +180,11 @@ void TexturedGeometryPass::record(FrameGraphBuilder& builder) const
         const uint64_t pickingId = nextPickingId++;
         if (m_pickingEntities)
             m_pickingEntities->push_back(entity.entityId);
-        std::shared_ptr<Mesh> loadedMesh = assetManager.getAsset<Mesh>(mesh.mesh.id);
+        std::shared_ptr<Mesh> loadedMesh = mesh.mesh.lease.get();
 
         for (const SubMesh& submesh : loadedMesh->subMeshes)
         {
-            const auto material = assetManager.getAsset<Material>(submesh.material.id);
+            const auto material = submesh.material.lease.get();
 
             TracyCZoneN(TracyCZoneN_add_material, "add_material", true);
             auto [it, inserted] = materialIndices.try_emplace(material, static_cast<uint32_t>(materials.size()));
@@ -197,10 +195,10 @@ void TexturedGeometryPass::record(FrameGraphBuilder& builder) const
                     .metallic = material->metallic,
                     .roughness = material->roughness,
                     .normalScale = material->normalScale,
-                    .baseColorTextureIdx = builder.textureIndex(material->baseColorTexture.id),
-                    .emissiveTextureIdx = builder.textureIndex(material->emissiveTexture.id),
-                    .metallicRoughnessTextureIdx = builder.textureIndex(material->metallicRoughnessTexture.id),
-                    .normalTextureIdx = builder.textureIndex(material->normalTexture.id)
+                    .baseColorTextureIdx = builder.textureIndex(material->baseColorTexture.lease.get()),
+                    .emissiveTextureIdx = builder.textureIndex(material->emissiveTexture.lease.get()),
+                    .metallicRoughnessTextureIdx = builder.textureIndex(material->metallicRoughnessTexture.lease.get()),
+                    .normalTextureIdx = builder.textureIndex(material->normalTexture.lease.get())
                 });
             }
             TracyCZoneEnd(TracyCZoneN_add_material);

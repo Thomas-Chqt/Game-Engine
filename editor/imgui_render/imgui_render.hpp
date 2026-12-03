@@ -6,6 +6,7 @@
 #include <Game-Engine/Components.hpp>
 #include <Game-Engine/Entity.hpp>
 #include <Game-Engine/AssetManager.hpp>
+#include <Game-Engine/AssetRegistry.hpp>
 #include <Game-Engine/ScriptLibrary.hpp>
 #include <Game-Engine/Scene.hpp>
 
@@ -43,25 +44,25 @@ void floatBuff(glm::vec<S, float> vec, auto&& render)
 }
 
 template<GE::Component T>
-void componentEditWidget(GE::Entity, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*) { static_assert(false, "not implemented"); }
+void componentEditWidget(GE::Entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*) { static_assert(false, "not implemented"); }
 
 template<>
-void componentEditWidget<GE::NameComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
+void componentEditWidget<GE::NameComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
 
 template<>
-void componentEditWidget<GE::TransformComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
+void componentEditWidget<GE::TransformComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
 
 template<>
-void componentEditWidget<GE::CameraComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
+void componentEditWidget<GE::CameraComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
 
 template<>
-void componentEditWidget<GE::LightComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
+void componentEditWidget<GE::LightComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
 
 template<>
-void componentEditWidget<GE::ScriptComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
+void componentEditWidget<GE::ScriptComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
 
 template<>
-void componentEditWidget<GE::MeshComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
+void componentEditWidget<GE::MeshComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
 
 template<typename Fn>
 bool collapsingHeaderWithActionButton(const char* title, const char* buttonLabel, std::string_view buttonIdSuffix, const Fn& fn)
@@ -91,7 +92,7 @@ struct EditableProjectProperties
 
 bool renderPropertiesWindow(EditableProjectProperties&);
 
-void renderAssetManagerDebugWindow(GE::AssetManager&);
+void renderAssetManagerDebugWindow(const GE::AssetRegistry&, const GE::AssetManager&);
 
 using MenuItem = std::pair<std::string_view, std::function<void()>>;
 

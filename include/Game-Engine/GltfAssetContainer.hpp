@@ -18,7 +18,8 @@ public:
 
     explicit GltfAssetContainer(std::filesystem::path);
 
-    const fastgltf::Asset& asset() const;
+    const std::filesystem::path& path() const { return m_path; }
+    const fastgltf::Asset& asset() const { return m_asset; }
 
     ~GltfAssetContainer() override = default;
 

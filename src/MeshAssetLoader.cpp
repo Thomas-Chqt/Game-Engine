@@ -8,12 +8,11 @@
 
 #include "Game-Engine/MeshAssetLoader.hpp"
 
-#include "Game-Engine/AssetContainer.hpp"
-#include "Game-Engine/AssetLoader.hpp"
-#include "Game-Engine/AssetManager.hpp"
-#include "Game-Engine/Material.hpp"
+#include "Game-Engine/AssetContainerCache.hpp"
+#include "Game-Engine/GltfAssetContainer.hpp"
 #include "Game-Engine/Mesh.hpp"
 
+#include <Graphics/CommandBuffer.hpp>
 #include <Graphics/Device.hpp>
 
 #if defined(__clang__)
@@ -28,22 +27,17 @@
 #pragma clang diagnostic pop
 #endif
 
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/quaternion.hpp>
-#include <glm/gtc/type_ptr.hpp>
-
 #include <tracy/Tracy.hpp>
-#include <tracy/TracyC.h>
 
+#include <algorithm>
+#include <array>
 #include <format>
 #include <memory>
 #include <ranges>
 #include <string_view>
 #include <utility>
 #include <source_location>
-#include <cassert>
-#include <filesystem>
-#include <source_location>
+#include <stdexcept>
 
 namespace gltf = fastgltf;
 
@@ -89,45 +83,44 @@ constexpr auto cubeIndices = std::to_array<uint32_t>({
     22, 21, 20, 23, 22, 20
 });
 
-
-}
-
-AssetLoader<Mesh>::AssetLoader(gfx::Device* device, AssetManager* assetManager, const AssetLocation<Mesh>& location)
-    : AssetLoaderBase<Mesh>(device, assetManager)
-    , m_source(location)
+std::shared_ptr<gfx::Buffer> newDeviceLocalBuffer(gfx::Device& device, gfx::CommandBuffer& uploads,
+    gfx::BufferUsage usage, const std::ranges::sized_range auto& data)
 {
+    using Element = std::ranges::range_value_t<decltype(data)>;
+    const auto size = sizeof(Element) * std::ranges::size(data);
+    std::shared_ptr<gfx::Buffer> buffer = device.newBuffer({
+        .size = size,
+        .usages = usage | gfx::BufferUsage::copyDestination,
+        .storageMode = gfx::ResourceStorageMode::deviceLocal
+    });
+    std::shared_ptr<gfx::Buffer> staging = device.newBuffer({
+        .size = size,
+        .usages = gfx::BufferUsage::copySource,
+        .storageMode = gfx::ResourceStorageMode::hostVisible
+    });
+    std::ranges::copy(data, staging->content<Element>());
+    uploads.copyBufferToBuffer(staging, buffer, size);
+    return buffer;
 }
 
-AssetLoader<Mesh>::AssetLoader(gfx::Device* device, AssetManager* assetManager, BuiltInMesh builtInMesh)
-    : AssetLoaderBase<Mesh>(device, assetManager)
-    , m_source(builtInMesh)
-{
-}
-
-std::shared_ptr<Mesh> AssetLoader<Mesh>::load(gfx::CommandBuffer& commandBuffer, std::span<const AssetHandle> dependencies) const
-{
-    return std::visit([&](const auto& source) { return load(source, commandBuffer, dependencies); }, m_source);
-}
-
-std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const AssetLocation<Mesh>& location, gfx::CommandBuffer& commandBuffer, std::span<const AssetHandle> dependencies) const
+std::shared_ptr<Mesh> loadMesh(const GltfMeshSource& source, AssetLoadContext& context)
 {
     ZoneScopedN(std::source_location::current().function_name());
 
-    assert(m_assetManager);
-    std::shared_ptr<AssetContainer> container = m_assetManager->assetContainer(location.containerPath);
-    auto* gltfContainer = dynamic_cast<GltfAssetContainer*>(container.get());
-    assert(gltfContainer);
+    auto container = context.containers.acquire<GltfAssetContainer>(source.path);
+    const gltf::Asset& asset = container->asset();
+    const gltf::Mesh& gltfMesh = asset.meshes.at(source.meshIndex);
+    if (source.primitiveMaterials.size() != gltfMesh.primitives.size())
+        throw std::runtime_error("glTF primitive count changed since the mesh was imported");
 
-    const gltf::Asset& asset = gltfContainer->asset();
-    const gltf::Mesh& gltfMesh = asset.meshes.at(location.index);
-
+    auto& commandBuffer = context.uploads;
     auto mesh = std::make_shared<Mesh>();
-    auto blitPassDescriptor = m_device->newBlitPassDescriptor();
+    auto blitPassDescriptor = context.device.newBlitPassDescriptor();
     commandBuffer.beginBlitPass(*blitPassDescriptor);
     for (uint32_t i = 0; const gltf::Primitive& primitive : gltfMesh.primitives)
     {
         if (primitive.type != gltf::PrimitiveType::Triangles)
-            throw std::runtime_error(std::format("{}: failed to load glTF: unsuported primitive type", location.containerPath.string()));
+            throw std::runtime_error(std::format("{}: failed to load glTF: unsuported primitive type", source.path.string()));
 
         auto findAccessor = [&](std::string_view name) -> const gltf::Accessor* {
             auto it = std::ranges::find_if(primitive.attributes, [&](const gltf::Attribute& attribute) -> bool { return attribute.name == name; });
@@ -136,24 +129,19 @@ std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const AssetLocation<Mesh>& locatio
 
         const gltf::Accessor* posAccessor = findAccessor("POSITION");
         if (posAccessor == nullptr)
-            throw std::runtime_error(std::format("{}: failed to load glTF: pos accessor not found", location.containerPath.string()));
+            throw std::runtime_error(std::format("{}: failed to load glTF: pos accessor not found", source.path.string()));
 
         const gltf::Accessor* indicesAccessor = primitive.indicesAccessor.has_value() ? &asset.accessors[*primitive.indicesAccessor] : nullptr;
         if (indicesAccessor == nullptr)
-            throw std::runtime_error(std::format("{}: failed to load glTF: index accessor not found", location.containerPath.string()));
+            throw std::runtime_error(std::format("{}: failed to load glTF: index accessor not found", source.path.string()));
 
         const gltf::Accessor* uvAccessor = findAccessor("TEXCOORD_0");
         const gltf::Accessor* normalAccessor = findAccessor("NORMAL");
         const gltf::Accessor* tangentAccessor = findAccessor("TANGENT");
 
-        const AssetID materialId = primitive.materialIndex
-            ? m_assetManager->assetId(VAssetLocation(AssetLocation<Material>{location.containerPath, *primitive.materialIndex}))
-            : BUILT_IN_DEFAULT_MATERIAL_ID;
-        const auto material = std::ranges::find(dependencies, materialId, &AssetHandle::id);
-        assert(material != dependencies.end());
         mesh->subMeshes.emplace_back(SubMesh{
-            .name = std::format("{}{}", gltfMesh.name, i++),
-            .vertexBuffer = this->newDeviceLocalBuffer(*m_device, commandBuffer, gfx::BufferUsage::vertexBuffer, std::views::iota(std::size_t(0), posAccessor->count) | std::views::transform([&](std::size_t i) -> Vertex {
+            .name = std::format("{}{}", gltfMesh.name, i),
+            .vertexBuffer = newDeviceLocalBuffer(context.device, commandBuffer, gfx::BufferUsage::vertexBuffer, std::views::iota(std::size_t(0), posAccessor->count) | std::views::transform([&](std::size_t i) -> Vertex {
                 return Vertex{
                     .pos = gltf::getAccessorElement<glm::vec3>(asset, *posAccessor, i),
                     .uv = uvAccessor ? uvAccessor->count > i ? gltf::getAccessorElement<glm::vec2>(asset, *uvAccessor, i) : glm::vec2{} : glm::vec2{},
@@ -161,42 +149,49 @@ std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const AssetLocation<Mesh>& locatio
                     .tangent = tangentAccessor ? tangentAccessor->count > i ? gltf::getAccessorElement<glm::vec4>(asset, *tangentAccessor, i) : glm::vec4{} : glm::vec4{}
                 };
             })),
-            .indexBuffer = this->newDeviceLocalBuffer(*m_device, commandBuffer, gfx::BufferUsage::indexBuffer, std::views::iota(std::size_t(0), indicesAccessor->count) | std::views::transform([&](std::size_t i) -> uint32_t {
+            .indexBuffer = newDeviceLocalBuffer(context.device, commandBuffer, gfx::BufferUsage::indexBuffer, std::views::iota(std::size_t(0), indicesAccessor->count) | std::views::transform([&](std::size_t i) -> uint32_t {
                 return gltf::getAccessorElement<uint32_t>(asset, *indicesAccessor, i);
             })),
-            .material = *material,
+            .material = {.id = source.primitiveMaterials[i]},
         });
+        ++i;
     }
     commandBuffer.endBlitPass();
 
     return mesh;
 }
 
-std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const BuiltInMesh& builtInMesh, gfx::CommandBuffer& commandBuffer, std::span<const AssetHandle> dependencies) const
+std::shared_ptr<Mesh> loadMesh(BuiltInMesh builtInMesh, AssetLoadContext& context)
 {
     ZoneScopedN(std::source_location::current().function_name());
 
     switch (builtInMesh)
     {
     case BuiltInMesh::cube:
-        const auto material = std::ranges::find(dependencies, BUILT_IN_DEFAULT_MATERIAL_ID, &AssetHandle::id);
-        assert(material != dependencies.end());
-        auto blitPassDescriptor = m_device->newBlitPassDescriptor();
+        auto& commandBuffer = context.uploads;
+        auto blitPassDescriptor = context.device.newBlitPassDescriptor();
         commandBuffer.beginBlitPass(*blitPassDescriptor);
         auto mesh = std::make_shared<Mesh>(Mesh{
             .subMeshes = std::vector<SubMesh>{{
                 .name = "built_in_cube_submesh",
-                .vertexBuffer = newDeviceLocalBuffer(*m_device, commandBuffer, gfx::BufferUsage::vertexBuffer, cubeVertices),
-                .indexBuffer = newDeviceLocalBuffer(*m_device, commandBuffer, gfx::BufferUsage::indexBuffer, cubeIndices),
-                .material = *material
+                .vertexBuffer = newDeviceLocalBuffer(context.device, commandBuffer, gfx::BufferUsage::vertexBuffer, cubeVertices),
+                .indexBuffer = newDeviceLocalBuffer(context.device, commandBuffer, gfx::BufferUsage::indexBuffer, cubeIndices),
+                .material = {.id = BUILT_IN_DEFAULT_MATERIAL_ID}
             }}
         });
         commandBuffer.endBlitPass();
         return mesh;
-        break;
     }
 
     std::unreachable();
+}
+
+} // namespace
+
+template<>
+std::shared_ptr<Mesh> AssetLoader<Mesh>::load(const MeshDefinition& mesh, AssetLoadContext& context)
+{
+    return std::visit([&](const auto& source) { return loadMesh(source, context); }, mesh);
 }
 
 } // namespace GE

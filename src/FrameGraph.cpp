@@ -28,12 +28,10 @@ FrameGraph::ReadbackBase::ReadbackBase(BufferRef bufferRef)
 {
 }
 
-FrameGraphBuilder::FrameGraphBuilder(TextureTable* textureTable, AssetManager* assetManager)
+FrameGraphBuilder::FrameGraphBuilder(TextureTable* textureTable)
     : m_textureTable(textureTable)
-    , m_assetManager(assetManager)
 {
     assert(m_textureTable);
-    assert(m_assetManager);
 }
 
 FrameGraph::TextureRef FrameGraphBuilder::newTexture(const gfx::Texture::Descriptor& desc)
@@ -157,14 +155,9 @@ void FrameGraphBuilder::addPass(FramePass pass)
     m_frameGraph.passes.push_back(std::move(pass));
 }
 
-AssetManager& FrameGraphBuilder::assetManager() const
+uint32_t FrameGraphBuilder::textureIndex(const std::shared_ptr<gfx::Texture>& texture) const
 {
-    return *m_assetManager;
-}
-
-uint32_t FrameGraphBuilder::textureIndex(AssetID assetId) const
-{
-    return m_textureTable->textureIndex(assetId);
+    return m_textureTable->getOrRegister(texture);
 }
 
 FrameGraph FrameGraphBuilder::build() &&

@@ -204,19 +204,22 @@ struct convert<GE::LightComponent>
 template<>
 struct convert<GE::MeshComponent>
 {
-    static Node encode(const GE::MeshComponent& rhs)
+    static Node encode(const GE::MeshComponent& rhs, const GE_Editor::AssetSaveIndices& indices)
     {
         Node node;
-        node["id"] = rhs.mesh.id;
+        node["asset"] = indices.at(rhs.mesh.id);
         return node;
     }
 
-    static bool decode(const Node& node, GE::MeshComponent& rhs)
+    static bool decode(const Node& node, GE::MeshComponent& rhs, const GE_Editor::AssetLoadIDs& ids)
     {
-        if (!node.IsMap() || !node["id"])
+        if (!node.IsMap() || !node["asset"])
             return false;
 
-        rhs.mesh = GE::AssetHandle{.id = node["id"].as<GE::AssetID>()};
+        const auto index = node["asset"].as<std::size_t>();
+        if (index >= ids.size())
+            return false;
+        rhs.mesh = GE::AssetHandle<GE::Mesh>{.id = ids[index]};
         return true;
     }
 };
@@ -278,18 +281,21 @@ struct convert<GE::ScriptComponent>
 template<>
 struct convert<GE::ComponentVariant>
 {
-    static Node encode(const GE::ComponentVariant& rhs)
+    static Node encode(const GE::ComponentVariant& rhs, const GE_Editor::AssetSaveIndices& indices)
     {
         Node node;
         std::visit([&](const auto& component) {
             using ComponentT = std::remove_cvref_t<decltype(component)>;
             node["type"] = std::string(ECSComponentYamlTraits<ComponentT>::name);
-            node["data"] = component;
+            if constexpr (std::same_as<ComponentT, GE::MeshComponent>)
+                node["data"] = convert<GE::MeshComponent>::encode(component, indices);
+            else
+                node["data"] = component;
         }, rhs);
         return node;
     }
 
-    static bool decode(const Node& node, GE::ComponentVariant& rhs)
+    static bool decode(const Node& node, GE::ComponentVariant& rhs, const GE_Editor::AssetLoadIDs& ids)
     {
         if (!node.IsMap() || !node["type"] || !node["data"])
             return false;
@@ -299,22 +305,35 @@ struct convert<GE::ComponentVariant>
         return GE::anyOfType<GE::ECSComponentTypes>([&]<typename ComponentT>() {
             if (type != ECSComponentYamlTraits<ComponentT>::name)
                 return false;
-            rhs = data.as<ComponentT>();
+            if constexpr (std::same_as<ComponentT, GE::MeshComponent>) {
+                GE::MeshComponent mesh;
+                if (!convert<GE::MeshComponent>::decode(data, mesh, ids))
+                    return false;
+                rhs = std::move(mesh);
+            }
+            else {
+                rhs = data.as<ComponentT>();
+            }
             return true;
         });
     }
 };
 
-Node convert<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>::encode(const std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>& rhs)
+Node convert<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>::encode(
+    const std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>& rhs, const GE_Editor::AssetSaveIndices& indices)
 {
     Node node;
     auto& [id, components] = rhs;
     node["entityId"] = id;
-    node["components"] = components;
+    Node serializedComponents(NodeType::Sequence);
+    for (const auto& component : components)
+        serializedComponents.push_back(convert<GE::ComponentVariant>::encode(component, indices));
+    node["components"] = serializedComponents;
     return node;
 }
 
-bool convert<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>::decode(const Node& node, std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>& rhs)
+bool convert<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>::decode(
+    const Node& node, std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>& rhs, const GE_Editor::AssetLoadIDs& ids)
 {
     if (!node.IsMap() || !node["entityId"] || !node["components"])
         return false;
@@ -347,7 +366,10 @@ bool convert<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>::decode
             continue;
         }
 
-        components.emplace_back(componentNode.as<GE::ComponentVariant>());
+        GE::ComponentVariant component;
+        if (!convert<GE::ComponentVariant>::decode(componentNode, component, ids))
+            return false;
+        components.emplace_back(std::move(component));
     }
     return true;
 }

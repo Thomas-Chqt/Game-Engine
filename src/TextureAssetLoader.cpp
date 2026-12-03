@@ -8,11 +8,14 @@
 
 #include "Game-Engine/TextureAssetLoader.hpp"
 
-#include "Game-Engine/AssetContainer.hpp"
-#include "Game-Engine/AssetManager.hpp"
+#include "Game-Engine/AssetContainerCache.hpp"
+#include "Game-Engine/GltfAssetContainer.hpp"
+#include "Game-Engine/ImageAssetContainer.hpp"
 #include "Game-Engine/TypeList.hpp"
 #include "fastgltf/types.hpp"
 
+#include <Graphics/CommandBuffer.hpp>
+#include <Graphics/Device.hpp>
 #include <Graphics/Texture.hpp>
 
 #include <glm/glm.hpp>
@@ -21,16 +24,17 @@
 
 #include <tracy/Tracy.hpp>
 #include <tracy/TracyC.h>
-#include <gfx_tracy/gfx_tracy.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cassert>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
-#include <cassert>
+#include <cstring>
 #include <filesystem>
 #include <span>
 #include <stdexcept>
-#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -39,69 +43,29 @@
 namespace GE
 {
 
-AssetLoader<gfx::Texture>::AssetLoader(gfx::Device* device, AssetManager* assetManager, const AssetLocation<gfx::Texture>& location)
-    : AssetLoaderBase<gfx::Texture>(device, assetManager)
-    , m_source(location)
-    , m_pixelFormat(location.pixelFormat)
+namespace
 {
-}
 
-AssetLoader<gfx::Texture>::AssetLoader(gfx::Device* device, AssetManager* assetManager, std::span<const std::byte> encodedBytes)
-    : AssetLoaderBase<gfx::Texture>(device, assetManager)
-    , m_source(encodedBytes)
+struct TextureUpload
 {
-}
+    AssetLoadContext& context;
+    gfx::PixelFormat pixelFormat;
 
-AssetLoader<gfx::Texture>::AssetLoader(gfx::Device* device, AssetManager* assetManager, const std::byte* bytes, uint32_t width, uint32_t height)
-    : AssetLoaderBase<gfx::Texture>(device, assetManager)
-    , m_source(std::tuple(bytes, width, height))
-{
-}
+    std::shared_ptr<gfx::Texture> load(const GltfTextureSource&);
+    std::shared_ptr<gfx::Texture> load(const std::filesystem::path&);
+    std::shared_ptr<gfx::Texture> load(const EncodedTextureSource& source) { return load(std::span(source.bytes)); }
+    std::shared_ptr<gfx::Texture> load(const RawTextureSource& source) { return load(source.bytes.data(), source.width, source.height); }
+    std::shared_ptr<gfx::Texture> load(std::span<const std::byte>);
+    std::shared_ptr<gfx::Texture> load(const glm::vec4&);
+    std::shared_ptr<gfx::Texture> load(const std::byte*, uint32_t width, uint32_t height);
+};
 
-AssetLoader<gfx::Texture>::AssetLoader(gfx::Device* device, AssetManager* assetManager, const glm::vec4& color, gfx::PixelFormat pixelFormat)
-    : AssetLoaderBase<gfx::Texture>(device, assetManager)
-    , m_source(color)
-    , m_pixelFormat(pixelFormat)
-{
-    assert(color.r >= 0.0f && color.r <= 1.0f);
-    assert(color.g >= 0.0f && color.g <= 1.0f);
-    assert(color.b >= 0.0f && color.b <= 1.0f);
-    assert(color.a >= 0.0f && color.a <= 1.0f);
-}
-
-std::shared_ptr<gfx::Texture> AssetLoader<gfx::Texture>::load(gfx::CommandBuffer& commandBuffer)
-{
-    return std::visit([&](const auto& source) {
-        using SourceType = std::remove_cvref_t<decltype(source)>;
-        if constexpr (std::same_as<SourceType, AssetLocation<gfx::Texture>>)
-            return load(source, commandBuffer);
-        if constexpr (std::same_as<SourceType, std::span<const std::byte>>)
-            return load(source, commandBuffer);
-        if constexpr (std::same_as<SourceType, std::tuple<const std::byte*, uint32_t, uint32_t>>) {
-            auto& [bytes, width, height] = source;
-            return load(bytes, width, height, commandBuffer);
-        }
-        if constexpr (std::same_as<SourceType, glm::vec4>)
-            return load(source, commandBuffer);
-        std::unreachable();
-    }, m_source);
-}
-
-std::shared_ptr<gfx::Texture> AssetLoader<gfx::Texture>::load(const AssetLocation<gfx::Texture>& location, gfx::CommandBuffer& commandBuffer)
+std::shared_ptr<gfx::Texture> TextureUpload::load(const GltfTextureSource& location)
 {
     ZoneScopedN(std::source_location::current().function_name());
 
-    assert(m_assetManager);
-    std::shared_ptr<AssetContainer> container = m_assetManager->assetContainer(location.containerPath);
-
-    if (auto* image = dynamic_cast<ImageAssetContainer*>(container.get())) {
-        assert(location.index == 0);
-        return load(image->path(), commandBuffer);
-    }
-
-    auto* gltfContainer = dynamic_cast<GltfAssetContainer*>(container.get());
-    assert(gltfContainer);
-    const fastgltf::Texture& texture = gltfContainer->asset().textures.at(location.index);
+    auto gltfContainer = context.containers.acquire<GltfAssetContainer>(location.path);
+    const fastgltf::Texture& texture = gltfContainer->asset().textures.at(location.textureIndex);
     assert(texture.imageIndex.has_value());
     const fastgltf::Image& image = gltfContainer->asset().images.at(*texture.imageIndex);
 
@@ -127,16 +91,16 @@ std::shared_ptr<gfx::Texture> AssetLoader<gfx::Texture>::load(const AssetLocatio
             throw std::runtime_error("unsuported image data");
     }, image.data);
 
-    return std::visit([&](const auto& source) -> std::shared_ptr<gfx::Texture> { return load(source, commandBuffer); }, imageSource);
+    return std::visit([&](const auto& source) -> std::shared_ptr<gfx::Texture> { return load(source); }, imageSource);
 }
 
-std::shared_ptr<gfx::Texture> AssetLoader<gfx::Texture>::load(const std::filesystem::path& path, gfx::CommandBuffer& commandBuffer)
+std::shared_ptr<gfx::Texture> TextureUpload::load(const std::filesystem::path& path)
 {
-    ImageAssetContainer imageContainer{path};
-    return load(imageContainer.encodedBytes(), commandBuffer);
+    auto image = context.containers.acquire<ImageAssetContainer>(path);
+    return load(image->encodedBytes());
 }
 
-std::shared_ptr<gfx::Texture> AssetLoader<gfx::Texture>::load(const std::span<const std::byte>& encodedBytes, gfx::CommandBuffer& commandBuffer)
+std::shared_ptr<gfx::Texture> TextureUpload::load(std::span<const std::byte> encodedBytes)
 {
     using UniqueStbiUc = std::unique_ptr<stbi_uc, decltype(&stbi_image_free)>;
 
@@ -152,10 +116,10 @@ std::shared_ptr<gfx::Texture> AssetLoader<gfx::Texture>::load(const std::span<co
     if (!bytes)
         throw std::runtime_error("failed to load embedded texture");
 
-    return load(reinterpret_cast<const std::byte*>(bytes.get()), static_cast<uint32_t>(width), static_cast<uint32_t>(height), commandBuffer); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+    return load(reinterpret_cast<const std::byte*>(bytes.get()), static_cast<uint32_t>(width), static_cast<uint32_t>(height)); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
 }
 
-std::shared_ptr<gfx::Texture> AssetLoader<gfx::Texture>::load(const glm::vec4& color, gfx::CommandBuffer& commandBuffer)
+std::shared_ptr<gfx::Texture> TextureUpload::load(const glm::vec4& color)
 {
     assert(color.r >= 0.0f && color.r <= 1.0f);
     assert(color.g >= 0.0f && color.g <= 1.0f);
@@ -177,31 +141,31 @@ std::shared_ptr<gfx::Texture> AssetLoader<gfx::Texture>::load(const glm::vec4& c
         pixel[0], pixel[1], pixel[2], pixel[3],
         pixel[0], pixel[1], pixel[2], pixel[3]
     };
-    return load(pixels.data(), 2, 2, commandBuffer);
+    return load(pixels.data(), 2, 2);
 }
 
-std::shared_ptr<gfx::Texture> AssetLoader<gfx::Texture>::load(const std::byte* bytes, uint32_t width, uint32_t height, gfx::CommandBuffer& commandBuffer)
+std::shared_ptr<gfx::Texture> TextureUpload::load(const std::byte* bytes, uint32_t width, uint32_t height)
 {
     ZoneScopedN("AssetLoader<gfx::Texture>::upload_bytes_to_gpu");
 
     assert(bytes);
-    assert(m_pixelFormat == gfx::PixelFormat::RGBA8_sRGB || m_pixelFormat == gfx::PixelFormat::RGBA8_unorm);
+    assert(pixelFormat == gfx::PixelFormat::RGBA8_sRGB || pixelFormat == gfx::PixelFormat::RGBA8_unorm);
     assert(width > 0);
     assert(height > 0);
 
-    std::shared_ptr<gfx::Texture> texture = m_device->newTexture(gfx::Texture::Descriptor{
+    std::shared_ptr<gfx::Texture> texture = context.device.newTexture(gfx::Texture::Descriptor{
         .type = gfx::TextureType::texture2d,
         .width = width,
         .height = height,
         .mipLevelCount = static_cast<uint32_t>(std::floor(std::log2(std::max(width, height)))) + 1,
-        .pixelFormat = m_pixelFormat,
+        .pixelFormat = pixelFormat,
         .usages = gfx::TextureUsage::copySource | gfx::TextureUsage::copyDestination | gfx::TextureUsage::shaderRead,
         .storageMode = gfx::ResourceStorageMode::deviceLocal
     });
     assert(texture);
 
-    std::shared_ptr<gfx::Buffer> stagingBuffer = m_device->newBuffer(gfx::Buffer::Descriptor{
-        .size = static_cast<size_t>(width) * static_cast<size_t>(height) * pixelFormatSize(m_pixelFormat),
+    std::shared_ptr<gfx::Buffer> stagingBuffer = context.device.newBuffer(gfx::Buffer::Descriptor{
+        .size = static_cast<size_t>(width) * static_cast<size_t>(height) * pixelFormatSize(pixelFormat),
         .usages = gfx::BufferUsage::copySource,
         .storageMode = gfx::ResourceStorageMode::hostVisible
     });
@@ -209,7 +173,8 @@ std::shared_ptr<gfx::Texture> AssetLoader<gfx::Texture>::load(const std::byte* b
 
     std::memcpy(stagingBuffer->content<uint32_t>(), bytes, stagingBuffer->size());
 
-    auto blitPassDescritor = m_device->newBlitPassDescriptor();
+    auto& commandBuffer = context.uploads;
+    auto blitPassDescritor = context.device.newBlitPassDescriptor();
     commandBuffer.beginBlitPass(*blitPassDescritor);
     commandBuffer.copyBufferToTexture(stagingBuffer, texture);
     if (texture->mipLevelCount() > 1)
@@ -219,4 +184,13 @@ std::shared_ptr<gfx::Texture> AssetLoader<gfx::Texture>::load(const std::byte* b
     return texture;
 }
 
+} // namespace
+
+template<>
+std::shared_ptr<gfx::Texture> AssetLoader<gfx::Texture>::load(const TextureDefinition& texture, AssetLoadContext& context)
+{
+    TextureUpload upload{context, texture.pixelFormat};
+    return std::visit([&](const auto& source) { return upload.load(source); }, texture.source);
 }
+
+} // namespace GE

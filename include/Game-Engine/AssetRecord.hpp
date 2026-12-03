@@ -1,56 +1,44 @@
 #pragma once
 
+#include "Game-Engine/AssetDefinitions.hpp"
 #include "Game-Engine/AssetTypes.hpp"
-#include "Game-Engine/AssetLoader.hpp"
 
+#include <functional>
+#include <string>
 #include <string_view>
 
 namespace GE
 {
 
+using AssetDependencyVisitor = std::function<void(AssetID)>;
+
 class AssetRecordBase
 {
 public:
+    virtual ~AssetRecordBase() = default;
+
+    std::string name;
+
     virtual AssetType type() const = 0;
     virtual std::string_view typeName() const = 0;
-
-    virtual ~AssetRecordBase() = default;
+    virtual void visitDependencies(const AssetDependencyVisitor&) const = 0;
 };
 
 template<Asset T>
-class AssetRecord : AssetRecordBase
+class AssetRecord final : public AssetRecordBase
 {
 public:
-    AssetType type() const override;
-    std::string_view typeName() const override;
+    typename AssetTraits<T>::Definition definition;
 
-    virtual const AssetLoader<T>& loader() const = 0;
-
-    ~AssetRecord() override = default;
+    AssetType type() const override { return AssetTraits<T>::type; }
+    std::string_view typeName() const override { return AssetTraits<T>::name; }
+    void visitDependencies(const AssetDependencyVisitor&) const override;
 };
 
-template<Asset T, std::derived_from<AssetLoader<T>> AssetLoaderT>
-class AssetRecordImpl final : AssetRecord<T>
-{
-public:
-    const AssetLoader<T>& loader() const override;
-
-    ~AssetRecordImpl() override = default;
-
-private:
-    AssetLoaderT m_loader;
-};
-
-template<Asset T>
-AssetType AssetRecord<T>::type() const
-{
-    return AssetTraits<T>::type;
-}
-
-template<Asset T>
-std::string_view AssetRecord<T>::typeName() const
-{
-    return AssetTraits<T>::name;
-}
+// Enumerate the references in the definition. The mesh keeps primitive order
+// and the material keeps its named texture fields.
+template<> void AssetRecord<Mesh>::visitDependencies(const AssetDependencyVisitor&) const;
+template<> void AssetRecord<Material>::visitDependencies(const AssetDependencyVisitor&) const;
+template<> void AssetRecord<gfx::Texture>::visitDependencies(const AssetDependencyVisitor&) const;
 
 }
