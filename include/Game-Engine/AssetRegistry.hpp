@@ -1,10 +1,12 @@
 #pragma once
 
 #include "Game-Engine/AssetRecord.hpp"
+#include "Game-Engine/AssetID.hpp"
+#include "Game-Engine/AssetTypes.hpp"
 
 #include <memory>
 #include <unordered_map>
-#include <vector>
+#include <cassert>
 
 namespace GE
 {
@@ -13,27 +15,36 @@ class AssetRegistry
 {
 public:
     AssetRegistry() = default;
+    AssetRegistry(const AssetRegistry&) = delete;
     AssetRegistry(AssetRegistry&&) = default;
-    AssetRegistry& operator=(AssetRegistry&&) = default;
 
-    const AssetRecordBase* find(AssetID) const;
-    std::vector<AssetID> ids() const;
+    inline const auto& records() const { return m_records; };
 
     AssetID add(std::unique_ptr<AssetRecordBase>);
 
-    // Used for reserved built-in UUIDs and IDs allocated before decoding references.
-    void insert(AssetID, std::unique_ptr<AssetRecordBase>);
+    const AssetRecordBase& get(AssetID) const;
 
-    // Preserves the ID and asset type. Runtime refresh belongs to AssetManager.
-    void replace(AssetID, std::unique_ptr<AssetRecordBase>);
+    template<Asset T>
+    const AssetRecord<T>& get(AssetID) const;
 
-    // Takes ownership of fresh records, preserving their UUIDs.
-    void adopt(AssetRegistry&&);
+    void insert(AssetRegistry&&);
+
+    ~AssetRegistry() = default;
 
 private:
     std::unordered_map<AssetID, std::unique_ptr<AssetRecordBase>> m_records;
+
+public:
+    AssetRegistry& operator=(const AssetRegistry&) = delete;
+    AssetRegistry& operator=(AssetRegistry&&) = default;
 };
 
-void registerBuiltInAssets(AssetRegistry&);
+template<Asset T>
+const AssetRecord<T>& AssetRegistry::get(AssetID id) const
+{
+    const AssetRecordBase& base = get(id);
+    assert(typeid(base) == typeid(AssetRecord<T>));
+    return static_cast<AssetRecord<T>&>(base);
+}
 
 }

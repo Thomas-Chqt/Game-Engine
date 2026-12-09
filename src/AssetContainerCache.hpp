@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Game-Engine/AssetContainerBase.hpp"
+#include "AssetContainerBase.hpp"
 
 #include <concepts>
 #include <memory>
@@ -18,7 +18,7 @@ public:
     AssetContainerCache(AssetContainerCache&&) = delete;
 
     template<std::derived_from<AssetContainerBase> AssetContainer>
-    std::shared_ptr<AssetContainer> acquire(const std::filesystem::path&);
+    std::shared_ptr<const AssetContainer> acquire(const std::filesystem::path&);
 
     ~AssetContainerCache() = default;
 
@@ -31,7 +31,7 @@ public:
 };
 
 template<std::derived_from<AssetContainerBase> AssetContainer>
-std::shared_ptr<AssetContainer> AssetContainerCache::acquire(const std::filesystem::path& path)
+std::shared_ptr<const AssetContainer> AssetContainerCache::acquire(const std::filesystem::path& path)
 {
     auto& entry = m_containers[path];
     if (auto existing = std::dynamic_pointer_cast<AssetContainer>(entry.lock()))

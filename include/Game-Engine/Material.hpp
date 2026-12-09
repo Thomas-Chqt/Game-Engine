@@ -1,9 +1,10 @@
 #pragma once
 
 #include "Game-Engine/AssetHandle.hpp"
-#include <glm/glm.hpp>
 
-namespace gfx { class Texture; }
+#include <Graphics/Texture.hpp>
+
+#include <glm/glm.hpp>
 
 namespace GE
 {
@@ -21,14 +22,6 @@ struct Material
 
     glm::vec3 emissiveColor;
     AssetHandle<gfx::Texture> emissiveTexture;
-
-    void visitAssetHandles(auto&& visit)
-    {
-        visit(baseColorTexture);
-        visit(metallicRoughnessTexture);
-        visit(normalTexture);
-        visit(emissiveTexture);
-    }
 };
 
 }

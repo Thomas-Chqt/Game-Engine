@@ -11,6 +11,7 @@
 #define MESH_HPP
 
 #include "Game-Engine/AssetHandle.hpp"
+#include "Game-Engine/Material.hpp"
 
 #include <Graphics/Buffer.hpp>
 
@@ -22,8 +23,6 @@
 
 namespace GE
 {
-
-struct Material;
 
 struct Vertex
 {
@@ -44,12 +43,6 @@ struct SubMesh
 struct Mesh
 {
     std::vector<SubMesh> subMeshes;
-
-    void visitAssetHandles(auto&& visit)
-    {
-        for (auto& subMesh : subMeshes)
-            visit(subMesh.material);
-    }
 };
 
 }

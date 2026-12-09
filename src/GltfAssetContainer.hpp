@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Game-Engine/AssetContainerBase.hpp"
+#include "AssetContainerBase.hpp"
 
 #include <fastgltf/core.hpp>
 
@@ -18,13 +18,11 @@ public:
 
     explicit GltfAssetContainer(std::filesystem::path);
 
-    const std::filesystem::path& path() const { return m_path; }
     const fastgltf::Asset& asset() const { return m_asset; }
 
     ~GltfAssetContainer() override = default;
 
 private:
-    std::filesystem::path m_path;
     fastgltf::GltfDataBuffer m_data;
     fastgltf::Asset m_asset;
 

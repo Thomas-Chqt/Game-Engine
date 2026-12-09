@@ -1,47 +1,44 @@
 #pragma once
 
-#include "Game-Engine/AssetHandle.hpp"
 #include "Game-Engine/AssetTypes.hpp"
+#include "Game-Engine/AssetID.hpp"
+#include "Game-Engine/ThreadPool.hpp"
+#include "Game-Engine/AssetRegistry.hpp"
+#include "Game-Engine/AssetLease.hpp"
 
 #include <cstddef>
 #include <memory>
-#include <unordered_map>
-
-namespace gfx { class Device; }
 
 namespace GE
 {
 
 class AssetContainerCache;
-class AssetRegistry;
-class ThreadPool;
-class AssetLoadStateBase;
 
 class AssetManager
 {
 public:
-    AssetManager(const AssetRegistry&, gfx::Device&, ThreadPool&, AssetContainerCache&);
+    AssetManager() = delete;
     AssetManager(const AssetManager&) = delete;
-    AssetManager& operator=(const AssetManager&) = delete;
+    AssetManager(AssetManager&&) = default;
+
+    AssetManager(gfx::Device*, const AssetRegistry*, AssetContainerCache*, ThreadPool*);
+
+    template<Asset T>
+    std::shared_ptr<AssetLease<T>> acquire(AssetID);
+
     ~AssetManager();
 
-    template<Asset T> AssetLease<T> acquire(AssetID);
-
-    std::size_t leaseCount(AssetID) const;
-    bool isLoaded(AssetID) const;
-
 private:
-    // Start the asset's loader and acquire its declared dependencies.
-    void startLoad(AssetID, const std::shared_ptr<AssetLoadStateBase>&);
-    // Attach leases to its runtime handles before publishing the result.
-    void finalizeLoad(const std::shared_ptr<AssetLoadStateBase>&);
+    gfx::Device* m_device;
+    const AssetRegistry* m_registry;
+    AssetContainerCache* m_containers;
+    ThreadPool* m_threads;
 
-    const AssetRegistry& m_registry;
-    gfx::Device& m_device;
-    ThreadPool& m_threads;
-    AssetContainerCache& m_containers;
+    std::unordered_map<AssetID, std::weak_ptr<AssetLeaseBase>> m_loads;
 
-    std::unordered_map<AssetID, std::weak_ptr<AssetLoadStateBase>> m_loads;
+public:
+    AssetManager& operator=(const AssetManager&) = delete;
+    AssetManager& operator=(AssetManager&&) = default;
 };
 
 }

@@ -29,4 +29,39 @@ TextureTable::TextureTable(gfx::ParameterBlock* parameterBlock, uint32_t binding
     m_freeTextureIndices = std::views::iota(uint32_t{0}, MAX_TEXTURES) | std::ranges::to<std::set>();
 }
 
-} // namespace GE
+uint32_t TextureTable::textureIndex(AssetID assetId) const
+{
+    std::scoped_lock lock(m_mutex);
+    assert(m_textureIndices.contains(assetId));
+    return m_textureIndices.at(assetId);
+}
+
+void TextureTable::addTexture(AssetID assetId, const std::shared_ptr<gfx::Texture>& texture)
+{
+    std::scoped_lock lock(m_mutex);
+
+    assert(texture);
+    assert(m_parameterBlock);
+    assert(m_textureIndices.contains(assetId) == false);
+    assert(m_freeTextureIndices.empty() == false);
+
+    const uint32_t index = m_freeTextureIndices.extract(m_freeTextureIndices.begin()).value();
+    m_parameterBlock->setBinding(m_bindingIndex, index, texture);
+    m_textureIndices.emplace(assetId, index);
+}
+
+void TextureTable::removeTexture(AssetID assetId)
+{
+    std::scoped_lock lock(m_mutex);
+
+    assert(m_parameterBlock);
+    assert(m_textureIndices.contains(assetId));
+
+    const uint32_t index = m_textureIndices.extract(assetId).mapped();
+    m_parameterBlock->clearBinding(1, index);
+
+    [[maybe_unused]] const auto [_, inserted] = m_freeTextureIndices.insert(index);
+    assert(inserted);
+}
+
+} // namespace GE::detail

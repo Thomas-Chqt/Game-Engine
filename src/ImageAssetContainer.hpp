@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Game-Engine/AssetContainerBase.hpp"
+#include "AssetContainerBase.hpp"
 
 #include <filesystem>
 #include <span>
@@ -23,7 +23,6 @@ public:
     ~ImageAssetContainer() override = default;
 
 private:
-    std::filesystem::path m_path;
     std::vector<std::byte> m_encodedBytes;
 
 public:

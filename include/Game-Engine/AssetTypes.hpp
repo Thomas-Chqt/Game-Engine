@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Game-Engine/AssetDefinitions.hpp"
 #include "Game-Engine/TypeList.hpp"
 
 #include <Graphics/Texture.hpp>
@@ -27,7 +26,6 @@ struct AssetTraits;
 template<>
 struct AssetTraits<Mesh>
 {
-    using Definition = MeshDefinition;
     static constexpr std::string_view name = "Mesh";
     static constexpr AssetType type = AssetType::mesh;
 };
@@ -35,7 +33,6 @@ struct AssetTraits<Mesh>
 template<>
 struct AssetTraits<Material>
 {
-    using Definition = MaterialDefinition;
     static constexpr std::string_view name = "Material";
     static constexpr AssetType type = AssetType::material;
 };
@@ -43,7 +40,6 @@ struct AssetTraits<Material>
 template<>
 struct AssetTraits<gfx::Texture>
 {
-    using Definition = TextureDefinition;
     static constexpr std::string_view name = "Texture";
     static constexpr AssetType type = AssetType::texture;
 };

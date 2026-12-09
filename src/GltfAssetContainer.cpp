@@ -1,9 +1,11 @@
-#include "Game-Engine/GltfAssetContainer.hpp"
+#include "GltfAssetContainer.hpp"
+#include "AssetContainerBase.hpp"
 
 #include <tracy/Tracy.hpp>
 
 #include <fastgltf/types.hpp>
 
+#include <format>
 #include <stdexcept>
 #include <utility>
 
@@ -11,19 +13,19 @@ namespace GE
 {
 
 GltfAssetContainer::GltfAssetContainer(std::filesystem::path path)
-    : m_path(std::move(path))
+    : AssetContainerBase(std::move(path))
 {
     ZoneScopedN("GltfAssetContainer::GltfAssetContainer");
 
     fastgltf::Expected<fastgltf::GltfDataBuffer> gltfDataBuffer = fastgltf::GltfDataBuffer::FromPath(m_path);
     if (gltfDataBuffer.error() != fastgltf::Error::None)
-        throw std::runtime_error(m_path.string() + ": failed to load glTF: data error");
+        throw std::runtime_error(std::format("{}: failed to load glTF: data error", m_path.c_str()));
     m_data = std::move(gltfDataBuffer.get());
 
     fastgltf::Parser parser;
     fastgltf::Expected<fastgltf::Asset> asset = parser.loadGltf(
         m_data,
-        m_path.parent_path(),
+        AssetContainerBase::path().parent_path(),
         fastgltf::Options::LoadExternalBuffers | fastgltf::Options::GenerateMeshIndices,
         fastgltf::Category::Asset
         | fastgltf::Category::Buffers
@@ -37,7 +39,7 @@ GltfAssetContainer::GltfAssetContainer(std::filesystem::path path)
         | fastgltf::Category::Scenes
     );
     if (asset.error() != fastgltf::Error::None)
-        throw std::runtime_error(m_path.string() + ": failed to load glTF: asset error");
+        throw std::runtime_error(std::format("{}: failed to load glTF: asset error", m_path.c_str()));
     m_asset = std::move(asset.get());
 }
 

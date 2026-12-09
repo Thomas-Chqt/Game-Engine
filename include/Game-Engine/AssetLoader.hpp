@@ -2,32 +2,28 @@
 
 #include "Game-Engine/AssetTypes.hpp"
 
-#include <memory>
+#include <Graphics/Device.hpp>
+#include <Graphics/CommandBuffer.hpp>
 
-namespace gfx
-{
-class CommandBuffer;
-class Device;
-}
+#include <cstdint>
+#include <memory>
 
 namespace GE
 {
 
 class AssetContainerCache;
 
-struct AssetLoadContext
+enum class BuiltInMeshId : uint8_t
 {
-    gfx::Device& device;
-    gfx::CommandBuffer& uploads;
-    AssetContainerCache& containers;
+    cube
 };
 
 template<Asset T>
 class AssetLoader
 {
 public:
-    // Returns the resource with dependency IDs populated and leases still empty.
-    static std::shared_ptr<T> load(const typename AssetTraits<T>::Definition&, AssetLoadContext&);
+    virtual std::shared_ptr<T> load(AssetContainerCache&, const gfx::Device&, gfx::CommandBuffer&) const = 0;
+    virtual ~AssetLoader() = default;
 };
 
 }
