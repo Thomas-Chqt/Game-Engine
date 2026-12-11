@@ -21,7 +21,7 @@ public:
     AssetManager(const AssetManager&) = delete;
     AssetManager(AssetManager&&) = default;
 
-    AssetManager(gfx::Device*, const AssetRegistry*, AssetContainerCache*, ThreadPool*);
+    AssetManager(ThreadPool*, gfx::Device*, AssetContainerCache*, const AssetRegistry*);
 
     template<Asset T>
     std::shared_ptr<AssetLease<T>> acquire(AssetID);
@@ -29,10 +29,10 @@ public:
     ~AssetManager();
 
 private:
-    gfx::Device* m_device;
-    const AssetRegistry* m_registry;
-    AssetContainerCache* m_containers;
     ThreadPool* m_threads;
+    gfx::Device* m_device;
+    AssetContainerCache* m_containers;
+    const AssetRegistry* m_registry;
 
     std::unordered_map<AssetID, std::weak_ptr<AssetLeaseBase>> m_loads;
 

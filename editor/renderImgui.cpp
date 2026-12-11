@@ -36,12 +36,10 @@
 #include <cctype>
 #include <chrono>
 #include <filesystem>
-#include <format>
 #include <functional>
 #include <optional>
 #include <memory>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <variant>
 
@@ -190,19 +188,7 @@ void Editor::renderImgui()
 
         if (ImGui::BeginDragDropTarget())
         {
-            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("resource_dnd");
-                payload && payload->IsDelivery() && m_game.has_value() == false && m_editorRootScene.has_value())
-            {
-                assert(payload->DataSize > 0);
-                std::filesystem::path path = std::string_view(static_cast<const char*>(payload->Data), static_cast<std::size_t>(payload->DataSize - 1));
-                if (isGltfPath(path)) {
-                    GE::GltfImporter importer(path);
-                    GE::Scene scene = std::move(importer).commit(assetRegistry());
-                    insertScene(scene);
-                }
-            }
-            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("scene_dnd");
-                payload && payload->IsDelivery() && m_game.has_value() == false && m_editorRootScene.has_value())
+            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("scene_dnd"); payload && payload->IsDelivery() && m_game.has_value() == false && m_editorRootScene.has_value())
             {
                 assert(payload->DataSize > 0);
                 insertScene(std::string_view(static_cast<const char*>(payload->Data), static_cast<std::size_t>(payload->DataSize - 1)));
@@ -276,8 +262,6 @@ void Editor::renderImgui()
             ImGui::BeginGroup();
             {
                 ImGui::Button(scene.name().c_str(), ImVec2(TILE_SIZE, TILE_SIZE));
-                if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-                    setRootScene(scene.snapshot());
                 if (ImGui::BeginPopupContextItem()) {
                     if (ImGui::MenuItem("Use as root"))
                         setRootScene(scene.snapshot());
@@ -298,48 +282,6 @@ void Editor::renderImgui()
             ImGui::EndGroup();
         }));
         ImGui::EndDisabled();
-    }
-    ImGui::End();
-
-    if (ImGui::Begin("Resources") && m_resourceDir.has_value() && std::filesystem::exists(*m_resourceDir))
-    {
-        ZoneScopedN("ImGuiWindow(\"Resources\")");
-        ImGui::BeginDisabled(resourceBrowserSubDir.empty());
-        if (ImGui::Button("<"))
-            resourceBrowserSubDir = resourceBrowserSubDir.parent_path();
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        const std::string resourcePath = (m_resourceDir->filename() / resourceBrowserSubDir).string();
-        ImGui::TextUnformatted(resourcePath.c_str());
-        ImGui::BeginChild("ResourcesChild");
-        tileGrid(std::filesystem::directory_iterator(*m_resourceDir / resourceBrowserSubDir), std::function([](const std::filesystem::directory_entry& entry){
-            ImGui::BeginGroup();
-            {
-                const std::string entryPath = entry.path().string();
-                const std::string entryName = entry.path().filename().string();
-                if (entry.is_directory()) {
-                    ImGui::Button(std::format("DIR##{}", entryPath).c_str(), ImVec2(TILE_SIZE, TILE_SIZE));
-                    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-                        resourceBrowserSubDir /= entry.path().filename();
-                }
-                else {
-                    ImGui::Button(std::format("FILE##{}", entryPath).c_str(), ImVec2(TILE_SIZE, TILE_SIZE));
-                    if (ImGui::BeginDragDropSource())
-                    {
-                        ImGui::SetDragDropPayload("resource_dnd", entryPath.c_str(), entryPath.size() + 1);
-                        ImGui::TextUnformatted(entryName.c_str());
-                        ImGui::EndDragDropSource();
-                    }
-                }
-                ImVec2 textMin = ImGui::GetCursorScreenPos();
-                ImVec2 textSize = {TILE_SIZE, ImGui::GetTextLineHeightWithSpacing()};
-                ImVec4 clipRect(textMin.x, textMin.y, textMin.x + textSize.x, textMin.y + textSize.y);
-                ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), textMin, ImGui::GetColorU32(ImGuiCol_Text), entryName.c_str(), nullptr, 0.0f, &clipRect);
-                ImGui::Dummy(textSize);
-            }
-            ImGui::EndGroup();
-        }));
-        ImGui::EndChild();
     }
     ImGui::End();
 

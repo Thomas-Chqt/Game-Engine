@@ -39,7 +39,7 @@ class GE_API Window
 {
 public:
     enum class CursorShape : uint8_t
-{
+    {
         arrow,
         textInput,
         resizeAll,

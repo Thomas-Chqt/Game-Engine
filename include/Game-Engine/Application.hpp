@@ -10,7 +10,6 @@
 #ifndef APPLICATION_HPP
 #define APPLICATION_HPP
 
-#include "Game-Engine/AssetContainerCache.hpp"
 #include "Game-Engine/AssetManager.hpp"
 #include "Game-Engine/AssetRegistry.hpp"
 #include "Game-Engine/Event.hpp"
@@ -31,20 +30,25 @@
 namespace GE
 {
 
+class AssetContainerCache;
+
 class GE_API Application
 {
 public:
     Application();
     Application(const Application&) = delete;
-    Application(Application&&)      = delete;
+    Application(Application&&) = delete;
 
+    inline ThreadPool& threadPool() { return *m_threadPool; }
     inline Window& window() { return *m_window; }
     inline gfx::Device& device() { return *m_device; }
-    inline AssetRegistry& assetRegistry() { return m_assetRegistry; }
+    inline AssetContainerCache& assetContainers() { return *m_assetContainers; }
+    inline AssetRegistry& assetRegistry() { return *m_assetRegistry; }
     inline AssetManager& assetManager() { return *m_assetManager; }
 
     void run();
-    inline void terminate() { m_running = false; }
+    void terminate();
+
     void pushInputContext(InputContext*);
     void popInputContext();
 
@@ -53,25 +57,30 @@ public:
 
     virtual void recordFrameGraph(FrameGraphBuilder&) = 0;
 
-    virtual ~Application() = default;
+    virtual ~Application();
 
 private:
+    std::unique_ptr<ThreadPool> m_threadPool;
+
     std::unique_ptr<void, std::function<void(void*)>> m_glfwGuard;
-    std::unique_ptr<gfx::Instance> m_instance = nullptr;
-    std::unique_ptr<Window> m_window = nullptr;
-    std::unique_ptr<gfx::Device> m_device = nullptr;
-    ThreadPool m_threadPool;
-    AssetContainerCache m_assetContainers;
-    AssetRegistry m_assetRegistry;
-    std::unique_ptr<AssetManager> m_assetManager = nullptr;
-    std::unique_ptr<Renderer> m_renderer = nullptr;
+    std::unique_ptr<Window> m_window;
+
+    std::unique_ptr<gfx::Instance> m_instance;
+    std::unique_ptr<gfx::Device> m_device;
+
+    std::unique_ptr<AssetContainerCache> m_assetContainers;
+    std::unique_ptr<AssetRegistry> m_assetRegistry;
+    std::unique_ptr<AssetManager> m_assetManager;
+
+    std::unique_ptr<Renderer> m_renderer;
+
+    std::vector<InputContext*> m_inputContextStack;
 
     bool m_running = false;
-    std::vector<InputContext*> m_inputContextStack;
 
 public:
     Application& operator = (const Application&) = delete;
-    Application& operator = (Application&&)      = delete;
+    Application& operator = (Application&&) = delete;
 };
 
 }

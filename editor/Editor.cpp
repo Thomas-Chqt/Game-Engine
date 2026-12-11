@@ -8,6 +8,7 @@
  */
 
 #include "Editor.hpp"
+#include "Game-Engine/GltfImporter.hpp"
 #include "Graphics/Buffer.hpp"
 #include "Project.hpp"
 #include "yaml_convert/convert_project.hpp"
@@ -216,7 +217,6 @@ void Editor::loadProject(Project&& project)
     m_scriptLibPath = std::move(project.scriptLibPath);
 
     assetRegistry() = std::move(project.assets);
-    GE::registerBuiltInAssets(assetRegistry());
     m_gameInputs = project.inputs;
 
     m_scenes = std::move(project.scenes);
@@ -352,7 +352,9 @@ void Editor::processDropedFiles()
 
     while (const std::optional<std::filesystem::path> droppedFile = window().popDroppedFile())
     {
-        if (std::filesystem::is_regular_file(*droppedFile) && droppedFile->extension() == ".geproj") {
+        if (std::filesystem::is_regular_file(*droppedFile) == false)
+            continue;
+        if (droppedFile->extension() == ".geproj") {
             auto project = loadProjectFile(*droppedFile);
             if (project.has_value()) {
                 loadProject(std::move(project.value()));
@@ -360,7 +362,14 @@ void Editor::processDropedFiles()
             else {
                 std::println(stderr, "{}", project.error());
             }
+            continue;
         }
+        if (droppedFile->extension() == ".gltf" || droppedFile->extension() == ".glb") {
+            GE::GltfImporter importer(assetContainers(), droppedFile.value());
+            // TODO : let user inspect the file and choose what need to be imported
+            assetRegistry().insert(importer.assets())
+        }
+
     }
 }
 

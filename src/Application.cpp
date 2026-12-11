@@ -9,9 +9,13 @@
 
 #include "Game-Engine/Application.hpp"
 #include "Game-Engine/AssetManager.hpp"
+#include "Game-Engine/AssetRegistry.hpp"
 #include "Game-Engine/Event.hpp"
+#include "Game-Engine/ThreadPool.hpp"
 #include "Game-Engine/Window.hpp"
 #include "Game-Engine/Renderer.hpp"
+
+#include "AssetContainerCache.hpp" // IWYU pragma: keep
 
 #include <Graphics/Instance.hpp>
 #include <Graphics/Surface.hpp>
@@ -20,10 +24,11 @@
 #include <GLFW/glfw3.h>
 #include <gfx_glfw/gfx_glfw.hpp>
 
-#include <ranges>
+#include <stdexcept>
 #include <tracy/Tracy.hpp>
 #include <tracy/TracyC.h>
 
+#include <ranges>
 #include <algorithm>
 #include <cassert>
 #include <memory>
@@ -34,16 +39,12 @@ namespace GE
 {
 
 Application::Application()
-    : m_threadPool(std::max<std::size_t>(1, std::thread::hardware_concurrency()))
 {
-    [[maybe_unused]] auto res = ::glfwInit();
-    assert(res == GLFW_TRUE);
-    m_glfwGuard = { std::bit_cast<void*>(1zu), [](void*){ ::glfwTerminate(); } };
+    m_threadPool = std::make_unique<ThreadPool>(std::max<std::size_t>(1, std::thread::hardware_concurrency()));
 
-    m_instance = gfx::Instance::newInstance(gfx::Instance::Descriptor{
-        .instanceExtension = gfx::glfw::getInstanceExtension()
-    });
-    assert(m_instance);
+    if (::glfwInit() != GLFW_TRUE)
+        throw std::runtime_error("gltf init failed");
+    m_glfwGuard = { std::bit_cast<void*>(1zu), [](void*){ ::glfwTerminate(); } };
 
     m_window = std::make_unique<Window>(Window::Descriptor{
         .width = 1280,
@@ -63,13 +64,22 @@ Application::Application()
     });
     m_window->createSurface(m_instance.get());
 
+    m_instance = gfx::Instance::newInstance(gfx::Instance::Descriptor{
+        .instanceExtension = gfx::glfw::getInstanceExtension()
+    });
+    if (m_instance == nullptr)
+        throw std::runtime_error("instance creation failed");
+
     m_device = m_instance->newDevice(gfx::Device::Descriptor{
         .queueCaps = {
             .graphics = true,
             .compute = true,
             .transfer = true,
-            .present = {m_window->surface()}}});
-    assert(m_device);
+            .present = { m_window->surface() }
+        }
+    });
+    if (m_device == nullptr)
+        throw std::runtime_error("device creation failed");
 
     if (std::ranges::contains(m_window->surface()->supportedSurfaceFormat(*m_device), gfx::PixelFormat::BGRA8_sRGB, &gfx::SurfaceFormat::pixelFormat) == false)
         throw std::runtime_error("surface does not support the BGRA8_sRGB pixel format");
@@ -77,8 +87,9 @@ Application::Application()
     if (m_window->surface()->supportedPresentModes(*m_device).contains(gfx::PresentMode::fifo) == false)
         throw std::runtime_error("surface does not support the fifo present mode");
 
-    registerBuiltInAssets(m_assetRegistry);
-    m_assetManager = std::make_unique<AssetManager>(m_assetRegistry, *m_device, m_threadPool, m_assetContainers);
+    m_assetContainers = std::make_unique<AssetContainerCache>();
+    m_assetRegistry = std::make_unique<AssetRegistry>();
+    m_assetManager = std::make_unique<AssetManager>(m_threadPool.get(), m_device.get(), m_assetContainers.get(), m_assetRegistry.get());
     m_renderer = std::make_unique<Renderer>(m_device.get(), m_window->surface());
 }
 
@@ -110,6 +121,11 @@ void Application::run()
     }
 }
 
+void Application::terminate()
+{
+    m_running = false;
+}
+
 void Application::pushInputContext(InputContext* inputContext)
 {
     assert(inputContext != nullptr);
@@ -121,5 +137,7 @@ void Application::popInputContext()
     assert(m_inputContextStack.size() > 0);
     m_inputContextStack.pop_back();
 }
+
+Application::~Application() = default;
 
 }
