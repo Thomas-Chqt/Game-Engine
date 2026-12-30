@@ -388,6 +388,7 @@ void Editor::processDropedFiles()
             auto project = loadProjectFile(*droppedFile);
             if (project.has_value()) {
                 loadProject(std::move(project.value()));
+                m_projectFilePath = *droppedFile;
             }
             else {
                 std::println(stderr, "{}", project.error());
