@@ -17,6 +17,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Ensure Metal toolchain is available
+        run: |
+          xcodebuild -version
+          if ! xcrun --sdk macosx metal --version; then
+            xcodebuild -downloadComponent metalToolchain
+            xcrun --sdk macosx metal --version
+          fi
+
       - name: Generate
         run: >
           cmake -S ${{ github.workspace }} -B build
