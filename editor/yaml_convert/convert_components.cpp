@@ -207,7 +207,7 @@ struct convert<GE::MeshComponent>
     static Node encode(const GE::MeshComponent& rhs)
     {
         Node node;
-        node["id"] = rhs.id;
+        node["id"] = rhs.mesh.id;
         return node;
     }
 
@@ -216,7 +216,7 @@ struct convert<GE::MeshComponent>
         if (!node.IsMap() || !node["id"])
             return false;
 
-        rhs.id = node["id"].as<GE::AssetID>();
+        rhs.mesh = GE::AssetHandle{.id = node["id"].as<GE::AssetID>()};
         return true;
     }
 };

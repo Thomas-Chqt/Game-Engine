@@ -10,6 +10,8 @@
 #ifndef MESH_HPP
 #define MESH_HPP
 
+#include "Game-Engine/AssetHandle.hpp"
+
 #include <Graphics/Buffer.hpp>
 
 #include <glm/glm.hpp>
@@ -20,8 +22,6 @@
 
 namespace GE
 {
-
-struct Material;
 
 struct Vertex
 {
@@ -36,7 +36,7 @@ struct SubMesh
     std::string name;
     std::shared_ptr<gfx::Buffer> vertexBuffer;
     std::shared_ptr<gfx::Buffer> indexBuffer;
-    std::shared_ptr<Material> material;
+    AssetHandle material;
 };
 
 struct Mesh

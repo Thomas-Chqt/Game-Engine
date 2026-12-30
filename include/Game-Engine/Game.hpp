@@ -15,11 +15,6 @@
 #include "Game-Engine/AssetManager.hpp"
 #include "Game-Engine/ScriptLibrary.hpp"
 
-#include <future>
-#include <map>
-#include <string>
-#include <vector>
-
 namespace GE
 {
 
@@ -30,8 +25,7 @@ public:
     {
         AssetManager* assetManager;
         InputContext inputContext;
-        std::vector<Scene::Descriptor> scenes;
-        std::string startSceneName;
+        Scene rootScene;
         const ScriptLibrary* scriptLibrary;
     };
 
@@ -44,24 +38,14 @@ public:
 
     auto& inputContext(this auto&& self) { return self.m_inputContext; }
 
-    std::shared_future<void> loadScene(const std::string& name);
-    void unloadScene(const std::string& name);
-
-    auto& activeScene(this auto&& self) { return *self.m_activeScene; }
-    void setActiveScene(const std::string& name);
-
-    bool isSceneLoaded(const std::string& name) const;
+    auto& rootScene(this auto&& self) { return self.m_rootScene; }
 
     ~Game();
 
 private:
-    AssetManager* m_assetManager = nullptr;
     InputContext m_inputContext;
-    std::vector<Scene::Descriptor> m_sceneDescriptors;
-    std::map<std::string, Scene> m_loadedScenes;
+    Scene m_rootScene;
     const ScriptLibrary* m_scriptLibrary = nullptr;
-
-    Scene* m_activeScene = nullptr;
 
 public:
     Game& operator = (const Game&) = delete;

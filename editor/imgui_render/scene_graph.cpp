@@ -53,7 +53,7 @@ void reparentKeepingWorldTransform(GE::Entity& entity, std::optional<GE::Entity>
     entity.updateTransformHierarchy();
 }
 
-bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity, GE::AssetManager& assetManager)
+bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity)
 {
     ZoneScoped;
     bool node_open = false;
@@ -99,21 +99,17 @@ bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity,
             {"Delete", [&] {
                 if (selectedEntity && entity == *selectedEntity)
                     selectedEntity = std::nullopt;
-                if (entity.has<GE::MeshComponent>())
-                    assetManager.unloadAsset(entity.get<GE::MeshComponent>().id);
                 entity.destroy();
                 destroyed = true;
             }},
         };
         if (entity.hasChild()) {
             items.emplace_back("Delete all", [&] {
-                auto cascadeDestroy = [&selectedEntity, &assetManager](this auto&& self, GE::Entity entity) -> void {
+                auto cascadeDestroy = [&selectedEntity](this auto&& self, GE::Entity entity) -> void {
                     for (auto& child : entity.children())
                         self(child);
                     if (selectedEntity && entity == *selectedEntity)
                         selectedEntity = std::nullopt;
-                    if (entity.has<GE::MeshComponent>())
-                        assetManager.unloadAsset(entity.get<GE::MeshComponent>().id);
                     entity.destroy();
                 };
                 cascadeDestroy(entity);
@@ -132,7 +128,7 @@ bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity,
     if (node_open && entity.hasChild())
     {
         for (auto& child : entity.children()) {
-            if (sceneGrapRow(child, selectedEntity, assetManager))
+            if (sceneGrapRow(child, selectedEntity))
                 ImGui::TreePop();
         }
     }
@@ -156,7 +152,7 @@ void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selecte
 
         TracyCZoneN(TracyCZoneN_b, "render_graph_rows", true);
         for (auto entity : rootEntities) {
-            if (sceneGrapRow(entity, selectedEntity, assetManager))
+            if (sceneGrapRow(entity, selectedEntity))
                 ImGui::TreePop();
         }
         TracyCZoneEnd(TracyCZoneN_b);
@@ -167,8 +163,10 @@ void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selecte
                 {"Add/Cube", [&] {
                     GE::Entity newEntity = editedScene.newEntity("cube");
                     newEntity.emplace<GE::TransformComponent>();
-                    newEntity.emplace<GE::MeshComponent>(GE::BUILT_IN_CUBE_ID);
-                    assetManager.loadAsset(GE::BUILT_IN_CUBE_ID);
+                    newEntity.emplace<GE::MeshComponent>(GE::AssetHandle{
+                        .id=GE::BUILT_IN_CUBE_ID,
+                        .lease=GE::AssetLease(&assetManager, GE::BUILT_IN_CUBE_ID)
+                    });
                     selectedEntity = newEntity;
                 }},
                 {"Add/Light", [&] {

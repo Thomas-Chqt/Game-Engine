@@ -8,24 +8,14 @@
 #include <cassert>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace GE
 {
 
-Scene::Scene(AssetManager* assetManager, const Descriptor& descriptor)
-    : m_assetManager(assetManager)
-    , m_name(descriptor.name)
-    , m_ecsRegistry(descriptor.ecsRegistry)
-    , m_activeCameraId(descriptor.activeCameraId)
+Scene::Scene(std::string name)
+    : m_name(std::move(name))
 {
-    assert(m_assetManager);
-    auto assetIds = m_ecsRegistry
-        | ECSView<MeshComponent>()
-        | std::views::transform([](const auto& e){
-            auto& [mesh] = e;
-            return mesh.id;
-        });
-    m_loadFuture = assetManager->loadAssets(assetIds).share();
 }
 
 const std::string& Scene::name() const
@@ -44,11 +34,6 @@ void Scene::setActiveCamera(std::optional<EntityID> id)
     m_activeCameraId = id;
 }
 
-std::shared_future<void> Scene::loadFuture() const
-{
-    return m_loadFuture;
-}
-
 Entity Scene::newEntity(std::string_view name)
 {
     Entity newEntity(&m_ecsRegistry, m_ecsRegistry.newEntityID());
@@ -56,16 +41,57 @@ Entity Scene::newEntity(std::string_view name)
     return newEntity;
 }
 
-Scene::~Scene()
+Scene Scene::snapshot() const
 {
-    assert(m_assetManager);
-    auto assetIds = m_ecsRegistry
-        | ECSView<MeshComponent>()
-        | std::views::transform([](const auto& e){
-            auto& [mesh] = e;
-            return mesh.id;
-        });
-    m_assetManager->unloadAssets(assetIds);
+    Scene result = *this;
+    for (auto [mesh] : result.m_ecsRegistry | ECSView<MeshComponent>())
+        mesh.mesh.lease = {};
+    for (auto [script] : result.m_ecsRegistry | ECSView<ScriptComponent>())
+        script.instance.reset();
+    return result;
+}
+
+EntityIDMap Scene::insert(const Scene& source, std::optional<EntityID> parent)
+{
+    assert(this != &source);
+    assert(!parent || m_ecsRegistry.isValidEntityID(*parent));
+    std::vector<EntityID> roots;
+    for (EntityID id : source.m_ecsRegistry) {
+        if (!const_Entity{&source.m_ecsRegistry, id}.parent())
+            roots.push_back(id);
+    }
+    auto ids = m_ecsRegistry.insert(source.m_ecsRegistry);
+    for (EntityID id : roots) {
+        Entity copy{&m_ecsRegistry, ids.at(id)};
+        if (parent) {
+            Entity destinationParent{&m_ecsRegistry, *parent};
+            destinationParent.addChild(copy);
+        }
+        copy.updateTransformHierarchy();
+    }
+    return ids;
+}
+
+std::vector<std::shared_future<void>> loadEntityAssets(ECSRegistry& registry, AssetManager& assets, std::optional<std::span<const EntityID>> ids)
+{
+    std::vector<std::shared_future<void>> completions;
+    auto loadEntity = [&](EntityID id) {
+        if (!registry.has<MeshComponent>(id))
+            return;
+        auto& handle = registry.get<MeshComponent>(id).mesh;
+        if (!handle.lease)
+            handle.lease = AssetLease(&assets, handle.id);
+        completions.push_back(handle.lease.completion());
+    };
+    if (ids) {
+        for (EntityID id : *ids)
+            loadEntity(id);
+    }
+    else {
+        for (EntityID id : registry)
+            loadEntity(id);
+    }
+    return completions;
 }
 
 }

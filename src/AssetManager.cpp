@@ -85,11 +85,20 @@ AssetManager::AssetManager(gfx::Device* device, ThreadPool* threadPool)
     );
     assert(builtInNormalTextureId == BUILT_IN_NORMAL_TEXTURE_ID);
 
+    [[maybe_unused]] const AssetID builtInDefaultMaterialId = registerAsset<Material>(
+        BUILT_IN_DEFAULT_MATERIAL_ID,
+        "built_in_default_material",
+        std::nullopt,
+        std::array{BUILT_IN_WHITE_TEXTURE_ID, BUILT_IN_NORMAL_TEXTURE_ID},
+        AssetLoader<Material>(m_device, this, BuiltInMaterial::defaultMaterial)
+    );
+    assert(builtInDefaultMaterialId == BUILT_IN_DEFAULT_MATERIAL_ID);
+
     [[maybe_unused]] const AssetID builtInCubeId = registerAsset<Mesh>(
         BUILT_IN_CUBE_ID,
         "build_in_cube",
         std::nullopt,
-        std::array<AssetID, 2>{ BUILT_IN_WHITE_TEXTURE_ID, BUILT_IN_NORMAL_TEXTURE_ID },
+        std::array{BUILT_IN_DEFAULT_MATERIAL_ID},
         AssetLoader<Mesh>(m_device, this, BuiltInMesh::cube)
     );
     assert(builtInCubeId == BUILT_IN_CUBE_ID);
@@ -98,17 +107,18 @@ AssetManager::AssetManager(gfx::Device* device, ThreadPool* threadPool)
 void AssetManager::importGltf(const std::filesystem::path& path)
 {
     ZoneScopedN("AssetManager::importGltf");
+    std::scoped_lock lock(m_registeredAssetsMutex);
 
     std::shared_ptr<AssetContainer> container = assetContainer(path);
     auto* gltfContainer = dynamic_cast<GltfAssetContainer*>(container.get());
     assert(gltfContainer);
 
     const fastgltf::Asset& asset = gltfContainer->asset();
-    for (std::size_t meshIndex = 0; const fastgltf::Mesh& mesh : asset.meshes)
+    for (std::size_t materialIndex = 0; const fastgltf::Material& material : asset.materials)
     {
-        const std::string name = mesh.name.empty() == false
-            ? std::string(mesh.name)
-            : std::format("{}#mesh{}", path.stem().string(), meshIndex);
+        const std::string name = material.name.empty() == false
+            ? std::string(material.name)
+            : std::format("{}#material{}", path.stem().string(), materialIndex);
 
         std::set<AssetID> dependentAssets;
         auto registerDependentTexture = [&](const fastgltf::TextureInfo& textureInfo, gfx::PixelFormat pixelFormat = gfx::PixelFormat::RGBA8_sRGB) {
@@ -122,34 +132,52 @@ void AssetManager::importGltf(const std::filesystem::path& path)
             dependentAssets.insert(registerAsset(std::nullopt, name, VAssetLocation(AssetLocation<gfx::Texture>{path, textureInfo.textureIndex, pixelFormat}), std::array<AssetID, 0>{}));
         };
 
+        if(material.pbrData.baseColorTexture.has_value())
+            registerDependentTexture(material.pbrData.baseColorTexture.value());
+        else
+            dependentAssets.insert(BUILT_IN_WHITE_TEXTURE_ID);
+
+        if (material.pbrData.metallicRoughnessTexture.has_value())
+            registerDependentTexture(*material.pbrData.metallicRoughnessTexture, gfx::PixelFormat::RGBA8_unorm);
+        else
+            dependentAssets.insert(BUILT_IN_WHITE_TEXTURE_ID);
+
+        if (material.normalTexture.has_value())
+            registerDependentTexture(*material.normalTexture, gfx::PixelFormat::RGBA8_unorm);
+        else
+            dependentAssets.insert(BUILT_IN_NORMAL_TEXTURE_ID);
+
+        if(material.emissiveTexture.has_value())
+            registerDependentTexture(material.emissiveTexture.value());
+        else
+            dependentAssets.insert(BUILT_IN_WHITE_TEXTURE_ID);
+
+        registerAsset(
+            std::nullopt,
+            name,
+            VAssetLocation(AssetLocation<Material>{
+                .containerPath = path,
+                .index = materialIndex
+            }),
+            dependentAssets | std::ranges::to<std::vector>()
+        );
+
+        materialIndex++;
+    }
+
+    for (std::size_t meshIndex = 0; const fastgltf::Mesh& mesh : asset.meshes)
+    {
+        const std::string name = mesh.name.empty() == false
+            ? std::string(mesh.name)
+            : std::format("{}#mesh{}", path.stem().string(), meshIndex);
+
+        std::set<AssetID> dependentAssets;
         for (const fastgltf::Primitive& primitive : mesh.primitives)
         {
-            if (primitive.materialIndex.has_value() == false) {
-                dependentAssets.insert(BUILT_IN_WHITE_TEXTURE_ID);
-                dependentAssets.insert(BUILT_IN_NORMAL_TEXTURE_ID);
-                continue;
-            }
-            const fastgltf::Material& material = asset.materials.at(*primitive.materialIndex);
-
-            if(material.pbrData.baseColorTexture.has_value())
-                registerDependentTexture(material.pbrData.baseColorTexture.value());
+            if (primitive.materialIndex.has_value() == false)
+                dependentAssets.insert(BUILT_IN_DEFAULT_MATERIAL_ID);
             else
-                dependentAssets.insert(BUILT_IN_WHITE_TEXTURE_ID);
-
-            if (material.pbrData.metallicRoughnessTexture.has_value())
-                registerDependentTexture(*material.pbrData.metallicRoughnessTexture, gfx::PixelFormat::RGBA8_unorm);
-            else
-                dependentAssets.insert(BUILT_IN_WHITE_TEXTURE_ID);
-
-            if (material.normalTexture.has_value())
-                registerDependentTexture(*material.normalTexture, gfx::PixelFormat::RGBA8_unorm);
-            else
-                dependentAssets.insert(BUILT_IN_NORMAL_TEXTURE_ID);
-
-            if(material.emissiveTexture.has_value())
-                registerDependentTexture(material.emissiveTexture.value());
-            else
-                dependentAssets.insert(BUILT_IN_WHITE_TEXTURE_ID);
+                dependentAssets.insert(assetId(VAssetLocation(AssetLocation<Material>{path, *primitive.materialIndex})));
         }
 
         registerAsset(
@@ -168,6 +196,7 @@ void AssetManager::importGltf(const std::filesystem::path& path)
 
 std::shared_future<void> AssetManager::loadAsset(AssetID assetId)
 {
+    std::scoped_lock lock(m_registeredAssetsMutex);
     assert(isValidAssetId(assetId));
     return std::visit([&]<ManagableAsset T>(AssetHandle<T>& handle) -> std::shared_future<void> {
         loadAsset<T>(assetId);
@@ -178,29 +207,57 @@ std::shared_future<void> AssetManager::loadAsset(AssetID assetId)
 
 void AssetManager::unloadAsset(AssetID assetId)
 {
+    std::unique_lock lock(m_registeredAssetsMutex);
     assert(isValidAssetId(assetId));
-    assert(std::visit([&]<ManagableAsset T>(AssetHandle<T>& handle) -> bool {
-        return handle.future.valid();
-    }, m_assetHandles.at(assetId)));
-    assert(std::visit([&]<ManagableAsset T>(AssetHandle<T>& handle) -> bool {
-        return handle.loadCount > 0;
-    }, m_assetHandles.at(assetId)));
-
     std::visit([&]<ManagableAsset T>(AssetHandle<T>& handle) {
-        handle.future.wait();
-        handle.loadCount--;
-        if (handle.loadCount == 0) {
-            if constexpr (std::same_as<T, gfx::Texture>) {
-                if (handle.loadStatus.load() == LoadStatus::loaded)
-                    removeTexture(assetId);
-            }
-            handle.future = std::shared_future<std::shared_ptr<T>>();
-            handle.voidFuture = std::shared_future<void>();
-            handle.loadStatus.store(LoadStatus::unloaded);
+        assert(handle.future.valid());
+        assert(handle.loadCount > 0);
+        if (handle.loadCount > 1) {
+            --handle.loadCount;
+            return;
         }
-        unloadAssets(handle.dependentAssets);
-    },
-    m_assetHandles.at(assetId));
+
+        // TODO: Release pending loads without blocking.
+        auto pending = handle.future;
+        lock.unlock();
+        pending.wait();
+        lock.lock();
+        if (--handle.loadCount != 0)
+            return;
+
+        if constexpr (std::same_as<T, gfx::Texture>) {
+            if (handle.loadStatus.load() == LoadStatus::loaded)
+                removeTexture(assetId);
+        }
+        auto retired = std::move(handle.future);
+        handle.voidFuture = {};
+        handle.loadStatus.store(LoadStatus::unloaded);
+        lock.unlock();
+        // Loaded objects may release child leases when their futures are destroyed.
+    }, m_assetHandles.at(assetId));
+}
+
+AssetManager::~AssetManager()
+{
+    // Retire parents before children while every registration is still available.
+    auto retire = [&]<typename T>() {
+        for (auto& [id, value] : m_assetHandles) {
+            auto* record = std::get_if<AssetHandle<T>>(&value);
+            if (!record || !record->future.valid())
+                continue;
+            record->future.wait();
+            if constexpr (std::same_as<T, gfx::Texture>) {
+                if (record->loadStatus.load() == LoadStatus::loaded)
+                    removeTexture(id);
+            }
+            record->future = {};
+            record->voidFuture = {};
+            record->loadCount = 0;
+        }
+    };
+    retire.template operator()<Mesh>();
+    retire.template operator()<Material>();
+    retire.template operator()<gfx::Texture>();
 }
 
 std::set<std::filesystem::path> AssetManager::assetContainerPaths() const
@@ -225,6 +282,7 @@ AssetID AssetManager::assetId(const VAssetLocation& location) const
 
 std::string_view AssetManager::assetName(AssetID assetId) const
 {
+    std::scoped_lock lock(m_registeredAssetsMutex);
     assert(isValidAssetId(assetId));
     const VAssetHandle& vHandle = m_assetHandles.at(assetId);
 
@@ -235,6 +293,7 @@ std::string_view AssetManager::assetName(AssetID assetId) const
 
 std::span<const AssetID> AssetManager::assetDependencies(AssetID assetId) const
 {
+    std::scoped_lock lock(m_registeredAssetsMutex);
     assert(isValidAssetId(assetId));
     const VAssetHandle& vHandle = m_assetHandles.at(assetId);
 
@@ -245,6 +304,7 @@ std::span<const AssetID> AssetManager::assetDependencies(AssetID assetId) const
 
 std::optional<VAssetLocation> AssetManager::assetLocation(AssetID assetId) const
 {
+    std::scoped_lock lock(m_registeredAssetsMutex);
     assert(isValidAssetId(assetId));
     const VAssetHandle& vHandle = m_assetHandles.at(assetId);
 
@@ -255,6 +315,7 @@ std::optional<VAssetLocation> AssetManager::assetLocation(AssetID assetId) const
 
 uint32_t AssetManager::assetLoadCount(AssetID assetId) const
 {
+    std::scoped_lock lock(m_registeredAssetsMutex);
     assert(isValidAssetId(assetId));
     const VAssetHandle& vHandle = m_assetHandles.at(assetId);
 
@@ -265,6 +326,7 @@ uint32_t AssetManager::assetLoadCount(AssetID assetId) const
 
 void AssetManager::setTexture(AssetID assetId, const std::shared_ptr<gfx::Texture>& texture)
 {
+    std::scoped_lock lock(m_registeredAssetsMutex);
     assert(isValidAssetId(assetId));
     assert(assetTypeIs<gfx::Texture>(assetId));
     assert(texture);
@@ -275,6 +337,7 @@ void AssetManager::setTexture(AssetID assetId, const std::shared_ptr<gfx::Textur
 
 void AssetManager::removeTexture(AssetID assetId)
 {
+    std::scoped_lock lock(m_registeredAssetsMutex);
     assert(isValidAssetId(assetId));
     assert(assetTypeIs<gfx::Texture>(assetId));
 
@@ -284,6 +347,7 @@ void AssetManager::removeTexture(AssetID assetId)
 
 void AssetManager::attachTextureTable(const std::shared_ptr<TextureTable>& textureTable)
 {
+    std::scoped_lock lock(m_registeredAssetsMutex);
     assert(textureTable);
 
     m_textureTable = textureTable;
@@ -309,11 +373,13 @@ bool AssetManager::isRegistered(const VAssetLocation& location) const
 
 bool AssetManager::isValidAssetId(AssetID assetId) const
 {
+    std::scoped_lock lock(m_registeredAssetsMutex);
     return m_assetHandles.contains(assetId);
 }
 
 bool AssetManager::isAssetLoaded(AssetID assetId) const
 {
+    std::scoped_lock lock(m_registeredAssetsMutex);
     ZoneScoped;
     assert(isValidAssetId(assetId));
     const VAssetHandle& vHandle = m_assetHandles.at(assetId);

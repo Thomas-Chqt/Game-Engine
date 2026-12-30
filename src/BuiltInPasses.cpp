@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <bit>
 #include <cassert>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -171,31 +172,35 @@ void TexturedGeometryPass::record(FrameGraphBuilder& builder) const
     for (const auto& entity : renderableEntities)
     {
         const auto& [transform, mesh] = entity;
-        if (!assetManager.isAssetLoaded(mesh))
+        if (!mesh.mesh.lease)
             continue;
+        auto completion = mesh.mesh.lease.completion();
+        if (completion.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            continue;
+        completion.get();
 
         const uint64_t pickingId = nextPickingId++;
         if (m_pickingEntities)
             m_pickingEntities->push_back(entity.entityId);
-        std::shared_ptr<Mesh> loadedMesh = assetManager.getAsset<Mesh>(mesh);
+        std::shared_ptr<Mesh> loadedMesh = assetManager.getAsset<Mesh>(mesh.mesh.id);
 
         for (const SubMesh& submesh : loadedMesh->subMeshes)
         {
-            assert(submesh.material != nullptr);
+            const auto material = assetManager.getAsset<Material>(submesh.material.id);
 
             TracyCZoneN(TracyCZoneN_add_material, "add_material", true);
-            auto [it, inserted] = materialIndices.try_emplace(submesh.material, static_cast<uint32_t>(materials.size()));
+            auto [it, inserted] = materialIndices.try_emplace(material, static_cast<uint32_t>(materials.size()));
             if (inserted) {
                 materials.push_back(shader::textured::Material{
-                    .baseColor = submesh.material->baseColor,
-                    .emissiveColor = submesh.material->emissiveColor,
-                    .metallic = submesh.material->metallic,
-                    .roughness = submesh.material->roughness,
-                    .normalScale = submesh.material->normalScale,
-                    .baseColorTextureIdx = builder.textureIndex(submesh.material->baseColorTexture),
-                    .emissiveTextureIdx = builder.textureIndex(submesh.material->emissiveTexture),
-                    .metallicRoughnessTextureIdx = builder.textureIndex(submesh.material->metallicRoughnessTexture),
-                    .normalTextureIdx = builder.textureIndex(submesh.material->normalTexture)
+                    .baseColor = material->baseColor,
+                    .emissiveColor = material->emissiveColor,
+                    .metallic = material->metallic,
+                    .roughness = material->roughness,
+                    .normalScale = material->normalScale,
+                    .baseColorTextureIdx = builder.textureIndex(material->baseColorTexture.id),
+                    .emissiveTextureIdx = builder.textureIndex(material->emissiveTexture.id),
+                    .metallicRoughnessTextureIdx = builder.textureIndex(material->metallicRoughnessTexture.id),
+                    .normalTextureIdx = builder.textureIndex(material->normalTexture.id)
                 });
             }
             TracyCZoneEnd(TracyCZoneN_add_material);

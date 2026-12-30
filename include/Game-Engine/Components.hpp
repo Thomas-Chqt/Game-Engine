@@ -112,10 +112,7 @@ struct LightComponent
 
 struct MeshComponent
 {
-    AssetID id = 0;
-
-    inline operator AssetID& () { return id; }
-    inline operator const AssetID& () const { return id; }
+    AssetHandle mesh{.id = BUILT_IN_CUBE_ID};
 };
 
 class Script;

@@ -6,8 +6,10 @@
 #include <cassert>
 #include <future>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace GE
 {
@@ -17,19 +19,8 @@ class AssetManager;
 class Scene
 {
 public:
-    struct Descriptor
-    {
-        std::string name;
-        ECSRegistry ecsRegistry;
-        std::optional<EntityID> activeCameraId;
-    };
-
-public:
-    Scene() = delete;
-    Scene(const Scene&) = delete;
-    Scene(Scene&&) = delete;
-
-    Scene(AssetManager*, const Descriptor&);
+    Scene() = default;
+    explicit Scene(std::string name);
 
     const std::string& name() const;
     void setName(const std::string&);
@@ -39,23 +30,14 @@ public:
     auto activeCamera(this auto&& self);
     void setActiveCamera(std::optional<EntityID>);
 
-    std::shared_future<void> loadFuture() const;
-
     Entity newEntity(std::string_view name);
-
-    ~Scene();
+    Scene snapshot() const;
+    EntityIDMap insert(const Scene&, std::optional<EntityID> parent = std::nullopt);
 
 private:
-    AssetManager* m_assetManager;
     std::string m_name;
     ECSRegistry m_ecsRegistry;
     std::optional<EntityID> m_activeCameraId;
-
-    std::shared_future<void> m_loadFuture; // the load in the constructor, do not include asset that are added after
-
-public:
-    Scene& operator=(const Scene&) = delete;
-    Scene& operator=(Scene&&) = delete;
 };
 
 auto& Scene::ecsRegistry(this auto&& self)
@@ -69,5 +51,7 @@ auto Scene::activeCamera(this auto&& self)
         return basic_entity{&self.m_ecsRegistry, id};
     });
 }
+
+std::vector<std::shared_future<void>> loadEntityAssets(ECSRegistry&, AssetManager&, std::optional<std::span<const EntityID>> ids = std::nullopt);
 
 }
