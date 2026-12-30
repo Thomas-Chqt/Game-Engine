@@ -1,17 +1,19 @@
 #pragma once
 
-#include <Game-Engine/AssetManager.hpp>
+#include <Game-Engine/AssetID.hpp>
 
 #include <yaml-cpp/yaml.h>
 
-namespace YAML
+#include <optional>
+#include <vector>
+
+namespace GE { class AssetRegistry; }
+
+namespace GE_Editor
 {
 
-template<>
-struct convert<std::tuple<std::string, GE::VAssetLocation, GE::AssetID, std::vector<GE::AssetID>>>
-{
-    static Node encode(const std::tuple<std::string, GE::VAssetLocation, GE::AssetID, std::vector<GE::AssetID>>& rhs);
-    static bool decode(const Node& node, std::tuple<std::string, GE::VAssetLocation, GE::AssetID, std::vector<GE::AssetID>>& rhs);
-};
+std::optional<GE::AssetID> parseAssetUUID(const YAML::Node&);
+YAML::Node encodeAssetRecords(const GE::AssetRegistry&, std::vector<GE::AssetID> pending);
+bool decodeAssetRecords(const YAML::Node&, GE::AssetRegistry&);
 
 }

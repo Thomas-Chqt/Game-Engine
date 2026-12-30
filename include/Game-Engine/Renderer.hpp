@@ -12,7 +12,6 @@
 
 #include "Game-Engine/Export.hpp"
 #include "Game-Engine/FrameGraph.hpp"
-#include "Game-Engine/AssetManager.hpp"
 #include "Graphics/ParameterBlock.hpp"
 
 #include <Graphics/Device.hpp>
@@ -49,10 +48,10 @@ public:
     Renderer(const Renderer&) = delete;
     Renderer(Renderer&&) = delete;
 
-    Renderer(gfx::Device*, AssetManager*, gfx::Surface*);
+    Renderer(gfx::Device&, gfx::Surface&, const TextureTable&);
 
-    FrameGraphBuilder newFrameGraphBuilder();
     void renderFrame(FrameGraph);
+    void drain();
 
     ~Renderer();
 
@@ -72,26 +71,28 @@ private:
         std::map<gfx::Texture::Descriptor, std::set<std::shared_ptr<gfx::Texture>>> textureCache;
         std::map<gfx::Buffer::Descriptor, std::set<std::shared_ptr<gfx::Buffer>>> bufferCache;
         std::vector<PendingReadback> pendingReadbacks;
+        std::vector<AssetHandle<gfx::Texture>> retainedTextures;
     };
 
+    void finishFrame(InFlightData&);
+
     gfx::Device* m_device;
-    AssetManager* m_assetManager;
     gfx::Surface* m_surface;
+    const TextureTable* m_textureTable;
     [[maybe_unused]] gfx::tracy::TracyGfxCtx* m_tracyGfxCtx;
-
-    std::shared_ptr<gfx::ParameterBlock> m_textureTableBlock;
-    std::shared_ptr<TextureTable> m_textureTable;
-    std::shared_ptr<gfx::ParameterBlockLayout> m_frameDataBlockLayout;
-
-    std::shared_ptr<gfx::ParameterBlockLayout> m_texturedMaterialPBlockLayout;
-    std::shared_ptr<gfx::GraphicsPipeline> m_texturedPipeline;
 
     std::shared_ptr<gfx::Texture> m_environmentCubemap;
     std::shared_ptr<gfx::Texture> m_irradianceCubemap;
     std::shared_ptr<gfx::Texture> m_prefilteredEnvironmentCubemap;
     std::shared_ptr<gfx::Texture> m_brdfLut;
+
     std::shared_ptr<gfx::ParameterBlock> m_environmentBlock;
     std::shared_ptr<gfx::ParameterBlock> m_skyboxBlock;
+
+    std::shared_ptr<gfx::ParameterBlockLayout> m_frameDataPBlockLayout;
+    std::shared_ptr<gfx::ParameterBlockLayout> m_texturedMaterialPBlockLayout;
+    std::shared_ptr<gfx::GraphicsPipeline> m_texturedPipeline;
+
     std::shared_ptr<gfx::GraphicsPipeline> m_skyboxPipeline;
 
     std::unique_ptr<gfx::Swapchain> m_swapchain;

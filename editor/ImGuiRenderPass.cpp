@@ -5,6 +5,8 @@
 #include <imgui.h>
 #include <gfx_imgui/gfx_imgui.hpp>
 
+#include <tracy/Tracy.hpp>
+
 namespace GE_Editor
 {
 

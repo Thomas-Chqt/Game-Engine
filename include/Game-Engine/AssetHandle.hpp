@@ -1,45 +1,79 @@
 #pragma once
 
 #include "Game-Engine/AssetID.hpp"
-#include "Game-Engine/Export.hpp"
+#include "Game-Engine/AssetManager.hpp"
 
 #include <cassert>
+#include <concepts>
+#include <cstdint>
 #include <future>
-#include <utility>
 
 namespace GE
 {
 
-class AssetManager;
-
-// The manager must outlive its leases. Copying retains; moving transfers ownership.
-class GE_API AssetLease
+class AssetHandleBase
 {
 public:
-    AssetLease() = default;
-    AssetLease(AssetManager*, AssetID);
-    AssetLease(const AssetLease&);
-    AssetLease(AssetLease&&) noexcept;
+    AssetHandleBase() = delete;
+    AssetHandleBase(const AssetHandleBase&);
+    AssetHandleBase(AssetHandleBase&&) noexcept;
 
-    explicit operator bool() const noexcept { return m_manager != nullptr; }
-    std::shared_future<void> completion() const;
+    explicit AssetHandleBase(AssetID);
+    AssetHandleBase(AssetID, AssetManager&);
 
-    ~AssetLease() noexcept;
+    AssetID id() const;
+    const std::shared_future<void>& completion() const;
+    bool isValid() const;
+    bool isReady() const;
 
-    AssetLease& operator=(const AssetLease&);
-    AssetLease& operator=(AssetLease&&) noexcept;
+    ~AssetHandleBase();
+
+protected:
+    AssetManager* m_assetManager = nullptr;
 
 private:
-    AssetManager* m_manager = nullptr;
-    AssetID m_id = 0;
+    AssetID m_id;
     std::shared_future<void> m_completion;
+
+public:
+    AssetHandleBase& operator = (const AssetHandleBase&);
+    AssetHandleBase& operator = (AssetHandleBase&&) noexcept;
 };
 
-struct AssetHandle
+template<Asset T>
+class AssetHandle : public AssetHandleBase
 {
-    AssetID id = 0;
-    // Empty for stored definitions; an owning reference after acquiring an AssetLease.
-    AssetLease lease;
+public:
+    AssetHandle();
+    using AssetHandleBase::AssetHandleBase;
+
+    explicit AssetHandle(const AssetHandleBase& base)
+        : AssetHandleBase(base)
+    {
+    }
+
+    const T& ressource() const;
+    uint32_t bindlessHandle() const requires std::same_as<T, gfx::Texture>;
 };
+
+template<> AssetHandle<Mesh>::AssetHandle();
+template<> AssetHandle<Material>::AssetHandle();
+template<> AssetHandle<gfx::Texture>::AssetHandle();
+
+template<Asset T>
+const T& AssetHandle<T>::ressource() const
+{
+    assert(isReady());
+    completion().get();
+    return *m_assetManager->getRessource<T>(id());
+}
+
+template<Asset T>
+uint32_t AssetHandle<T>::bindlessHandle() const requires std::same_as<T, gfx::Texture>
+{
+    assert(isReady());
+    completion().get();
+    return m_assetManager->getBindlessHandle(id());
+}
 
 }

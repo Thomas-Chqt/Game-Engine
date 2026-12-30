@@ -8,7 +8,6 @@
 
 #include "Game-Engine/FrameGraph.hpp"
 #include "Graphics/Enums.hpp"
-#include "TextureTable.hpp"
 
 #include <Graphics/Buffer.hpp>
 #include <Graphics/Texture.hpp>
@@ -26,14 +25,6 @@ namespace GE
 FrameGraph::ReadbackBase::ReadbackBase(BufferRef bufferRef)
     : buffer(bufferRef)
 {
-}
-
-FrameGraphBuilder::FrameGraphBuilder(TextureTable* textureTable, AssetManager* assetManager)
-    : m_textureTable(textureTable)
-    , m_assetManager(assetManager)
-{
-    assert(m_textureTable);
-    assert(m_assetManager);
 }
 
 FrameGraph::TextureRef FrameGraphBuilder::newTexture(const gfx::Texture::Descriptor& desc)
@@ -157,14 +148,10 @@ void FrameGraphBuilder::addPass(FramePass pass)
     m_frameGraph.passes.push_back(std::move(pass));
 }
 
-AssetManager& FrameGraphBuilder::assetManager() const
+uint32_t FrameGraphBuilder::textureIndex(const AssetHandle<gfx::Texture>& texture)
 {
-    return *m_assetManager;
-}
-
-uint32_t FrameGraphBuilder::textureIndex(AssetID assetId) const
-{
-    return m_textureTable->textureIndex(assetId);
+    m_frameGraph.retainedTextures.push_back(texture);
+    return texture.bindlessHandle();
 }
 
 FrameGraph FrameGraphBuilder::build() &&

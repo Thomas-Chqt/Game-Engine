@@ -120,7 +120,9 @@ struct convert<GE::VInput>
                     using MapperT = std::remove_cvref_t<decltype(mapper)>;
                     using RawInputT = typename MapperT::RawInputType;
                     mapperNode["type"] = std::string(RawInputTraits<RawInputT>::name);
-                    mapperNode["data"] = mapper;
+                    const Node fields = convert<MapperT>::encode(mapper);
+                    for (const auto& field : fields)
+                        mapperNode[field.first] = field.second;
                 }, *input.mapper);
                 node["mapper"] = mapperNode;
             }
@@ -142,10 +144,11 @@ struct convert<GE::VInput>
             if (node["mapper"])
             {
                 const Node& mapperNode = node["mapper"];
-                if (!mapperNode.IsMap() || !mapperNode["type"] || !mapperNode["data"])
+                if (!mapperNode.IsMap() || !mapperNode["type"])
                     return false;
 
                 auto mapperType = mapperNode["type"].as<std::string>();
+                const Node data = mapperNode["data"];
                 const bool decoded = GE::anyOfType<GE::InputMapperTypes>([&]<typename MapperT>() {
                     if constexpr (!std::same_as<typename MapperT::InputType, InputT>)
                         return false;
@@ -155,7 +158,7 @@ struct convert<GE::VInput>
                         if (mapperType != RawInputTraits<RawInputT>::name)
                             return false;
 
-                        input.setMapper(mapperNode["data"].as<MapperT>());
+                        input.setMapper((data ? data : mapperNode).as<MapperT>());
                         return true;
                     }
                 });

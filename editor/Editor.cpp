@@ -8,7 +8,7 @@
  */
 
 #include "Editor.hpp"
-#include "Graphics/Buffer.hpp"
+#include "Game-Engine/AssetHandle.hpp"
 #include "Project.hpp"
 #include "yaml_convert/convert_project.hpp"
 #include "ImGuiRenderPass.hpp"
@@ -27,8 +27,13 @@
 #include <Game-Engine/InputContext.hpp>
 #include <Game-Engine/ECSRegistry.hpp>
 #include <Game-Engine/Input.hpp>
+#include <Game-Engine/AssetID.hpp>
+#include <Game-Engine/EntityID.hpp>
+#include <Game-Engine/GltfImporter.hpp>
+#include <Game-Engine/Mesh.hpp>
 
 #include <Graphics/Enums.hpp>
+#include <Graphics/Buffer.hpp>
 
 #include <yaml-cpp/yaml.h>
 
@@ -47,7 +52,6 @@
 #include <memory>
 #include <functional>
 #include <print>
-#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -59,8 +63,6 @@
 #include <expected>
 #include <imgui.h>
 #include <ranges>
-#include <string_view>
-#include <tuple>
 #include <filesystem>
 #include <memory>
 #include <utility>
@@ -71,6 +73,7 @@
 #include <optional>
 #include <cstddef>
 #include <bit>
+#include <unordered_set>
 
 namespace GE_Editor
 {
@@ -88,9 +91,14 @@ std::expected<Project, std::string> loadProjectFile(const std::filesystem::path&
     if (file.is_open() == false)
         return std::unexpected(std::format("unable to open file : {}", path.string()));
 
-    const YAML::Node projectNode = YAML::Load(file);
-    if (YAML::convert<Project>::decode(projectNode, project) == false)
-        return std::unexpected(std::format("unable to load project file : {}", path.string()));
+    try {
+        const YAML::Node projectNode = YAML::Load(file);
+        if (!YAML::convert<Project>::decode(projectNode, project))
+            return std::unexpected(std::format("unable to load project file : {}", path.string()));
+    }
+    catch (const YAML::Exception& error) {
+        return std::unexpected(std::format("unable to load project file {}: {}", path.string(), error.what()));
+    }
 
     return project;
 }
@@ -189,10 +197,10 @@ void Editor::onUpdate()
 
     if (m_viewportReadbackFuture.valid() && m_viewportReadbackFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         auto value = m_viewportReadbackFuture.get();
-        if (!value || !m_editorRootScene || !m_editorRootScene->ecsRegistry().isValidEntityID(*value))
+        if (!value || !m_editorRootScene.ecsRegistry().isValidEntityID(*value))
             m_selectedEntity.reset();
         else
-            m_selectedEntity = GE::Entity{&m_editorRootScene->ecsRegistry(), *value};
+            m_selectedEntity = GE::Entity{&m_editorRootScene.ecsRegistry(), *value};
     }
 
     renderImgui();
@@ -209,15 +217,18 @@ void Editor::loadProject(Project&& project)
 
     if (m_game.has_value())
         stopGame();
-    m_editorRootScene.reset();
+    m_editorRootScene = GE::Scene{};
+    m_scenes.clear();
+    drainRenderer();
+    assert(std::ranges::none_of(assetRegistry().records(), [this](const auto& record) {
+        return assetManager().refCount(record.first) != 0;
+    }));
 
     m_projectName = std::move(project.name);
 
-    m_resourceDir = std::move(project.resourceDir);
     m_scriptLibPath = std::move(project.scriptLibPath);
 
-    for (auto& [name, location, id, dependentAssets] : project.registeredAssets)
-        assetManager().registerAsset(id, name, location, dependentAssets);
+    assetRegistry() = std::move(project.assets);
     m_gameInputs = project.inputs;
 
     m_scenes = std::move(project.scenes);
@@ -231,7 +242,7 @@ void Editor::loadProject(Project&& project)
 
     m_editorCamera = project.editorCamera;
     setRootScene(std::move(project.rootScene));
-    m_selectedEntity = project.selectedEntityId.transform([&](GE::EntityID id){ return GE::Entity{&m_editorRootScene->ecsRegistry(), id}; });
+    m_selectedEntity = project.selectedEntityId.transform([&](GE::EntityID id){ return GE::Entity{&m_editorRootScene.ecsRegistry(), id}; });
 
 
     ImGui::LoadIniSettingsFromMemory(project.imguiSettings.c_str());
@@ -245,53 +256,17 @@ void Editor::loadProject(Project&& project)
 void Editor::saveProject()
 {
     assert(m_projectFilePath.has_value() && m_projectFilePath->empty() == false);
-
-    std::map<GE::AssetID, std::tuple<std::string, GE::VAssetLocation, std::vector<GE::AssetID>>> registeredAssets;
-
-    auto addRegisteredAsset = [&assets = assetManager(), &registeredAssets](this auto&& self, GE::AssetID id) -> void {
-        for (GE::AssetID childId : assets.assetDependencies(id))
-            self(childId);
-        if (assets.assetLocation(id).has_value()) {
-            registeredAssets.try_emplace(id,
-                std::string(assets.assetName(id)),
-                assets.assetLocation(id).value(),
-                assets.assetDependencies(id) | std::ranges::to<std::vector>()
-            );
-        }
-    };
-
-    std::set<GE::AssetID> topAssetIds;
-    auto collectSceneAssets = [&](const GE::Scene& scene) {
-        for (const auto& [mesh] : scene.ecsRegistry() | GE::const_ECSView<GE::MeshComponent>())
-            topAssetIds.insert(mesh.mesh.id);
-    };
-    for (const auto& scene : m_scenes)
-        collectSceneAssets(scene);
-    assert(m_editorRootScene);
-    collectSceneAssets(*m_editorRootScene);
-
-    for (GE::AssetID id : topAssetIds | std::views::filter([&](GE::AssetID id) { return assetManager().assetLocation(id).has_value(); }))
-        addRegisteredAsset(id);
+    const auto& projectPath = *m_projectFilePath;
 
     Project project{
         .name = m_projectName,
 
-        .resourceDir = m_resourceDir,
         .scriptLibPath = m_scriptLibPath,
-
-        .registeredAssets = registeredAssets | std::views::transform([](const auto& pair) -> std::tuple<std::string, GE::VAssetLocation, GE::AssetID, std::vector<GE::AssetID>> {
-            return std::make_tuple(
-                std::get<0>(pair.second),
-                std::get<1>(pair.second),
-                pair.first,
-                std::get<2>(pair.second)
-            );
-        }) | std::ranges::to<std::vector>(),
 
         .inputs = m_gameInputs,
 
         .scenes = m_scenes,
-        .rootScene = m_editorRootScene->snapshot(),
+        .rootScene = m_editorRootScene.snapshot(),
 
         .editorCamera = m_editorCamera,
         .selectedEntityId = m_selectedEntity.transform([](const GE::Entity& entity){ return entity.entityId; }),
@@ -300,17 +275,17 @@ void Editor::saveProject()
     };
 
 
-    if (m_projectFilePath->has_parent_path())
-        std::filesystem::create_directories(m_projectFilePath->parent_path());
-
-    std::ofstream file(*m_projectFilePath);
-    if (!file.is_open())
-        throw std::runtime_error("failed to open project file for writing");
-
     YAML::Emitter out;
-    out << YAML::convert<Project>::encode(project);
+    out << YAML::convert<Project>::encode(project, assetRegistry());
     if (!out.good())
         throw std::runtime_error("failed to serialize project");
+
+    if (projectPath.has_parent_path())
+        std::filesystem::create_directories(projectPath.parent_path());
+
+    std::ofstream file(projectPath);
+    if (!file.is_open())
+        throw std::runtime_error("failed to open project file for writing");
 
     file << out.c_str();
     if (!file.good())
@@ -322,18 +297,21 @@ void Editor::setRootScene(GE::Scene scene)
     m_viewportReadbackFuture = {};
     m_viewportReadbackRequest.reset();
     m_selectedEntity.reset();
-    m_editorRootScene.emplace(std::move(scene));
-    GE::loadEntityAssets(m_editorRootScene->ecsRegistry(), assetManager());
+    m_editorRootScene = std::move(scene);
+    GE::loadEntityAssets(m_editorRootScene.ecsRegistry(), assetManager());
 }
 
-void Editor::insertScene(std::string_view name)
+void Editor::insertScene(const GE::Scene& source)
 {
-    assert(m_editorRootScene);
-    const auto source = std::ranges::find_if(m_scenes, [&](const GE::Scene& scene) { return scene.name() == name; });
-    assert(source != m_scenes.end());
-    const auto ids = m_editorRootScene->insert(*source);
-    const auto insertedIds = ids | std::views::values | std::ranges::to<std::vector>();
-    GE::loadEntityAssets(m_editorRootScene->ecsRegistry(), assetManager(), std::span<const GE::EntityID>(insertedIds));
+    auto insertedIds = m_editorRootScene.insert(source) | std::views::values | std::ranges::to<std::unordered_set>();
+    auto instertedMeshComps = m_editorRootScene.ecsRegistry()
+        | GE::ECSView<GE::EntityID, GE::MeshComponent>()
+        | std::views::filter([&](const auto& e){ return insertedIds.contains(e.template get<0>());})
+        | std::views::transform([](const auto& e) -> GE::MeshComponent& { return e.template get<1>(); });
+    std::ranges::for_each(instertedMeshComps, [&](GE::MeshComponent& meshComponent){
+        assert(!meshComponent.mesh.isValid());
+        meshComponent.mesh = GE::AssetHandle<GE::Mesh>(meshComponent.mesh.id(), assetManager());
+    });
 }
 
 void Editor::reloadScriptLib()
@@ -341,8 +319,8 @@ void Editor::reloadScriptLib()
     assert(m_scriptLibPath);
     assert(std::filesystem::exists(*m_scriptLibPath));
     assert(m_game.has_value() == false);
-    assert(m_editorRootScene.has_value() == false || std::ranges::all_of(
-        m_editorRootScene->ecsRegistry() | GE::ECSView<GE::ScriptComponent>(),
+    assert(std::ranges::all_of(
+        m_editorRootScene.ecsRegistry() | GE::ECSView<GE::ScriptComponent>(),
         [](const auto& e) -> bool { return e.template get<0>().instance == nullptr; }
     ));
     m_scriptLibrary.emplace(*m_scriptLibPath);
@@ -351,12 +329,11 @@ void Editor::reloadScriptLib()
 void Editor::startGame()
 {
     assert(m_game.has_value() == false);
-    assert(m_editorRootScene);
-    assert(m_editorRootScene->activeCamera());
+    assert(m_editorRootScene.activeCamera());
     m_game.emplace(GE::Game::Descriptor{
         .assetManager = &assetManager(),
         .inputContext = GE::InputContext(m_gameInputs),
-        .rootScene = m_editorRootScene->snapshot(),
+        .rootScene = m_editorRootScene.snapshot(),
         .scriptLibrary = m_scriptLibrary ? &m_scriptLibrary.value() : nullptr,
     });
     setPrimaryInputContext(m_game->inputContext());
@@ -384,7 +361,9 @@ void Editor::processDropedFiles()
 
     while (const std::optional<std::filesystem::path> droppedFile = window().popDroppedFile())
     {
-        if (std::filesystem::is_regular_file(*droppedFile) && droppedFile->extension() == ".geproj") {
+        if (std::filesystem::is_regular_file(*droppedFile) == false)
+            continue;
+        if (droppedFile->extension() == ".geproj") {
             auto project = loadProjectFile(*droppedFile);
             if (project.has_value()) {
                 loadProject(std::move(project.value()));
@@ -393,7 +372,21 @@ void Editor::processDropedFiles()
             else {
                 std::println(stderr, "{}", project.error());
             }
+            continue;
         }
+        if (droppedFile->extension() == ".gltf" || droppedFile->extension() == ".glb") {
+            try {
+                GE::GltfImporter importer(assetContainers(), droppedFile.value());
+                // TODO : let user inspect the file and choose what need to be imported
+                auto [registry, scene] = std::move(importer).extract();
+                assetRegistry().insert(std::move(registry));
+                m_scenes.push_back(std::move(scene));
+            }
+            catch (const std::runtime_error& error) {
+                std::println(stderr, "{}", error.what());
+            }
+        }
+
     }
 }
 
@@ -401,12 +394,7 @@ void Editor::recordFrameGraph(GE::FrameGraphBuilder& builder)
 {
     ZoneScopedN("Editor::recordFrameGraph");
 
-    const GE::Scene& scene = [&]() -> const GE::Scene& {
-        if (m_game.has_value())
-            return m_game->rootScene();
-        assert(m_editorRootScene);
-        return *m_editorRootScene;
-    }();
+    const GE::Scene& scene = m_game ? m_game->rootScene() : m_editorRootScene;
 
     auto viewportBackBuffer = builder.newTexture("viewportBackBuffer", m_viewportSize, gfx::PixelFormat::BGRA8_sRGB);
     builder.aliasTexture("backBuffer", viewportBackBuffer);

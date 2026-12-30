@@ -163,10 +163,7 @@ void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selecte
                 {"Add/Cube", [&] {
                     GE::Entity newEntity = editedScene.newEntity("cube");
                     newEntity.emplace<GE::TransformComponent>();
-                    newEntity.emplace<GE::MeshComponent>(GE::AssetHandle{
-                        .id=GE::BUILT_IN_CUBE_ID,
-                        .lease=GE::AssetLease(&assetManager, GE::BUILT_IN_CUBE_ID)
-                    });
+                    newEntity.emplace<GE::MeshComponent>(GE::AssetHandle<GE::Mesh>(GE::BUILT_IN_CUBE_ID, assetManager));
                     selectedEntity = newEntity;
                 }},
                 {"Add/Light", [&] {

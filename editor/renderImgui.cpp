@@ -10,16 +10,12 @@
 #include "ImGuizmo.h"
 #include "imgui_render/imgui_render.hpp"
 
-#include <Game-Engine/AssetContainer.hpp>
-#include <Game-Engine/AssetLocation.hpp>
 #include <Game-Engine/AssetManager.hpp>
 #include <Game-Engine/Components.hpp>
 #include <Game-Engine/ECSRegistry.hpp>
 #include <Game-Engine/Entity.hpp>
+#include <Game-Engine/GltfImporter.hpp>
 #include <Game-Engine/Scene.hpp>
-
-#include <fastgltf/math.hpp>
-#include <fastgltf/types.hpp>
 
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/matrix_decompose.hpp>
@@ -39,13 +35,13 @@
 #include <cstdint>
 #include <cctype>
 #include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <format>
 #include <functional>
 #include <optional>
 #include <memory>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <variant>
 
@@ -66,92 +62,6 @@ template<> struct EditableEntityComponentTraits<GE::CameraComponent>    { static
 template<> struct EditableEntityComponentTraits<GE::LightComponent>     { static constexpr const char* label = "Light component";     };
 template<> struct EditableEntityComponentTraits<GE::ScriptComponent>    { static constexpr const char* label = "Script component";    };
 template<> struct EditableEntityComponentTraits<GE::MeshComponent>      { static constexpr const char* label = "Mesh component";      };
-
-bool isGltfPath(const std::filesystem::path& path)
-{
-    std::string extension = path.extension().string();
-    std::ranges::transform(extension, extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return extension == ".gltf" || extension == ".glb";
-}
-
-std::string gltfNodeName(const fastgltf::Asset& asset, const std::filesystem::path& path, std::size_t nodeIndex)
-{
-    const fastgltf::Node& node = asset.nodes.at(nodeIndex);
-    if (node.name.empty() == false)
-        return std::string(node.name);
-    if (node.meshIndex.has_value() && asset.meshes.at(*node.meshIndex).name.empty() == false)
-        return std::string(asset.meshes.at(*node.meshIndex).name);
-    return std::format("{}#node{}", path.stem().string(), nodeIndex);
-}
-
-std::tuple<glm::vec3, glm::quat, glm::vec3> gltfNodeLocalTransform(const fastgltf::Node& node)
-{
-    if (const fastgltf::TRS* nodeTRS = std::get_if<fastgltf::TRS>(&node.transform)) {
-        const glm::vec3 position = glm::make_vec3(nodeTRS->translation.data());
-        const glm::quat rotation(nodeTRS->rotation.w(), nodeTRS->rotation.x(), nodeTRS->rotation.y(), nodeTRS->rotation.z());
-        const glm::vec3 scale = glm::make_vec3(nodeTRS->scale.data());
-        return {position, rotation, scale};
-    }
-
-    if (const fastgltf::math::fmat4x4* nodeTransform = std::get_if<fastgltf::math::fmat4x4>(&node.transform)) {
-        glm::vec3 position;
-        glm::quat rotation;
-        glm::vec3 scale;
-        [[maybe_unused]] glm::vec3 skew;
-        [[maybe_unused]] glm::vec4 perspective;
-        glm::decompose(glm::make_mat4x4(nodeTransform->data()), scale, rotation, position, skew, perspective);
-        return {position, rotation, scale};
-    }
-
-    std::unreachable();
-}
-
-void importDroppedGltf(const std::filesystem::path& path, GE::AssetManager& assetManager, GE::Scene& scene)
-{
-    assert(isGltfPath(path));
-
-    std::shared_ptr<GE::AssetContainer> container = assetManager.assetContainer(path);
-
-    assetManager.importGltf(path);
-
-    auto* gltfContainer = dynamic_cast<GE::GltfAssetContainer*>(container.get());
-    assert(gltfContainer);
-
-    const fastgltf::Asset& asset = gltfContainer->asset();
-    assert(asset.scenes.empty() == false);
-    const fastgltf::Scene& gltfScene = asset.defaultScene ? asset.scenes[*asset.defaultScene] : asset.scenes.front();
-
-    auto createEntity = [&](this auto&& self, std::size_t nodeIndex, std::optional<GE::Entity> parent) -> GE::Entity
-    {
-        const fastgltf::Node& node = asset.nodes.at(nodeIndex);
-        GE::Entity entity = scene.newEntity(gltfNodeName(asset, path, nodeIndex));
-        const auto [position, rotation, scale] = gltfNodeLocalTransform(node);
-        entity.emplace<GE::TransformComponent>(position, rotation, scale);
-
-        if (parent.has_value())
-            parent->addChild(entity);
-
-        if (node.meshIndex.has_value()) {
-            const GE::AssetLocation<GE::Mesh> meshLocation{
-                .containerPath = path,
-                .index = *node.meshIndex
-            };
-            const GE::AssetID meshAssetId = assetManager.assetId(GE::VAssetLocation(meshLocation));
-            entity.emplace<GE::MeshComponent>(GE::AssetHandle{
-                .id=meshAssetId,
-                .lease=GE::AssetLease(&assetManager, meshAssetId)
-            });
-        }
-
-        for (std::size_t childNodeIndex : node.children)
-            self(childNodeIndex, entity);
-
-        return entity;
-    };
-
-    for (std::size_t nodeIndex : gltfScene.nodeIndices)
-        createEntity(nodeIndex, std::nullopt).updateTransformHierarchy();
-}
 
 } // namespace
 
@@ -225,13 +135,14 @@ void Editor::renderImgui()
 
     if (ImGui::BeginMainMenuBar())
     {
+        const bool canRun = !m_game && m_editorRootScene.activeCamera();
         menuFromPath(std::to_array<MenuItem>({
             {"file/new",                  {}},
             {"file/open",                 {}},
             {"file/save",                 m_projectFilePath.has_value() && !m_projectFilePath->empty() ? [this] { saveProject(); } : std::function<void()>()},
             {"project/properties",        []{ projectPropertiesOpen = true; }},
             {"project/reload script lib", m_scriptLibPath.has_value() && std::filesystem::exists(*m_scriptLibPath) && !m_game.has_value() ? [this]() { reloadScriptLib(); } : std::function<void()>()},
-            {"project/run",               !m_game.has_value() && m_editorRootScene && m_editorRootScene->activeCamera() ? [this]() { startGame(); } : std::function<void()>()},
+            {"project/run",               canRun ? [this]() { startGame(); } : std::function<void()>()},
             {"project/stop",              m_game.has_value() ? [this]() { stopGame(); } : std::function<void()>()},
             {"debug/asset manager",       []{ assetManagerWindowOpen = true; }},
 
@@ -273,19 +184,14 @@ void Editor::renderImgui()
 
         if (ImGui::BeginDragDropTarget())
         {
-            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("resource_dnd");
-                payload && payload->IsDelivery() && m_game.has_value() == false && m_editorRootScene.has_value())
+            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("scene_dnd"); payload && payload->IsDelivery() && m_game.has_value() == false)
             {
-                assert(payload->DataSize > 0);
-                std::filesystem::path path = std::string_view(static_cast<const char*>(payload->Data), static_cast<std::size_t>(payload->DataSize - 1));
-                if (isGltfPath(path))
-                    importDroppedGltf(path, assetManager(), *m_editorRootScene);
-            }
-            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("scene_dnd");
-                payload && payload->IsDelivery() && m_game.has_value() == false && m_editorRootScene.has_value())
-            {
-                assert(payload->DataSize > 0);
-                insertScene(std::string_view(static_cast<const char*>(payload->Data), static_cast<std::size_t>(payload->DataSize - 1)));
+                std::size_t sceneIndex = 0;
+                assert(payload->DataSize == static_cast<int>(sizeof(sceneIndex)));
+                std::memcpy(&sceneIndex, payload->Data, sizeof(sceneIndex));
+                assert(sceneIndex < m_scenes.size());
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+                insertScene(m_scenes[sceneIndex]);
             }
             ImGui::EndDragDropTarget();
         }
@@ -343,8 +249,7 @@ void Editor::renderImgui()
 
     if (ImGui::Begin("Scene graph"))
     {
-        assert(m_editorRootScene.has_value());
-        renderSceneGraph(*m_editorRootScene, m_selectedEntity, assetManager());
+        renderSceneGraph(m_editorRootScene, m_selectedEntity, assetManager());
     }
     ImGui::End();
 
@@ -353,11 +258,11 @@ void Editor::renderImgui()
         ZoneScopedN("ImGuiWindow(\"Scenes\")");
         ImGui::BeginDisabled(m_game.has_value());
         tileGrid(m_scenes, std::function([&](const GE::Scene& scene){
+            const auto sceneIndex = static_cast<std::size_t>(&scene - m_scenes.data());
+            const auto label = std::format("##scene{}", sceneIndex);
             ImGui::BeginGroup();
             {
-                ImGui::Button(scene.name().c_str(), ImVec2(TILE_SIZE, TILE_SIZE));
-                if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-                    setRootScene(scene.snapshot());
+                ImGui::Button(label.c_str(), ImVec2(TILE_SIZE, TILE_SIZE));
                 if (ImGui::BeginPopupContextItem()) {
                     if (ImGui::MenuItem("Use as root"))
                         setRootScene(scene.snapshot());
@@ -365,7 +270,7 @@ void Editor::renderImgui()
                 }
                 if (ImGui::BeginDragDropSource())
                 {
-                    ImGui::SetDragDropPayload("scene_dnd", scene.name().c_str(), scene.name().size() + 1);
+                    ImGui::SetDragDropPayload("scene_dnd", &sceneIndex, sizeof(sceneIndex));
                     ImGui::TextUnformatted(scene.name().c_str());
                     ImGui::EndDragDropSource();
                 }
@@ -381,55 +286,13 @@ void Editor::renderImgui()
     }
     ImGui::End();
 
-    if (ImGui::Begin("Resources") && m_resourceDir.has_value() && std::filesystem::exists(*m_resourceDir))
-    {
-        ZoneScopedN("ImGuiWindow(\"Resources\")");
-        ImGui::BeginDisabled(resourceBrowserSubDir.empty());
-        if (ImGui::Button("<"))
-            resourceBrowserSubDir = resourceBrowserSubDir.parent_path();
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        const std::string resourcePath = (m_resourceDir->filename() / resourceBrowserSubDir).string();
-        ImGui::TextUnformatted(resourcePath.c_str());
-        ImGui::BeginChild("ResourcesChild");
-        tileGrid(std::filesystem::directory_iterator(*m_resourceDir / resourceBrowserSubDir), std::function([](const std::filesystem::directory_entry& entry){
-            ImGui::BeginGroup();
-            {
-                const std::string entryPath = entry.path().string();
-                const std::string entryName = entry.path().filename().string();
-                if (entry.is_directory()) {
-                    ImGui::Button(std::format("DIR##{}", entryPath).c_str(), ImVec2(TILE_SIZE, TILE_SIZE));
-                    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-                        resourceBrowserSubDir /= entry.path().filename();
-                }
-                else {
-                    ImGui::Button(std::format("FILE##{}", entryPath).c_str(), ImVec2(TILE_SIZE, TILE_SIZE));
-                    if (ImGui::BeginDragDropSource())
-                    {
-                        ImGui::SetDragDropPayload("resource_dnd", entryPath.c_str(), entryPath.size() + 1);
-                        ImGui::TextUnformatted(entryName.c_str());
-                        ImGui::EndDragDropSource();
-                    }
-                }
-                ImVec2 textMin = ImGui::GetCursorScreenPos();
-                ImVec2 textSize = {TILE_SIZE, ImGui::GetTextLineHeightWithSpacing()};
-                ImVec4 clipRect(textMin.x, textMin.y, textMin.x + textSize.x, textMin.y + textSize.y);
-                ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), textMin, ImGui::GetColorU32(ImGuiCol_Text), entryName.c_str(), nullptr, 0.0f, &clipRect);
-                ImGui::Dummy(textSize);
-            }
-            ImGui::EndGroup();
-        }));
-        ImGui::EndChild();
-    }
-    ImGui::End();
-
     if (assetManagerWindowOpen)
     {
         ImGuiViewport* viewport = ImGui::GetMainViewport();
         ImGui::SetNextWindowSize(ImVec2(viewport->Size.x * 0.65f, viewport->Size.y * 0.45f), ImGuiCond_FirstUseEver);
 
         if (ImGui::Begin("Asset manager", &assetManagerWindowOpen))
-            renderAssetManagerDebugWindow(assetManager());
+            renderAssetManagerDebugWindow(assetRegistry(), assetManager());
         ImGui::End();
     }
 
@@ -447,7 +310,7 @@ void Editor::renderImgui()
                     m_selectedEntity->remove<ComponentT>();
                 }))
                 {
-                    componentEditWidget<ComponentT>(*m_selectedEntity, assetManager(), m_scriptLibrary.has_value() ? &m_scriptLibrary.value() : nullptr);
+                    componentEditWidget<ComponentT>(*m_selectedEntity, assetRegistry(), assetManager(), m_scriptLibrary.has_value() ? &m_scriptLibrary.value() : nullptr);
                 }
             });
 
@@ -464,7 +327,7 @@ void Editor::renderImgui()
                         m_selectedEntity->emplace<ComponentT>();
                         if constexpr (std::same_as<ComponentT, GE::MeshComponent>) {
                             auto& mesh = m_selectedEntity->get<GE::MeshComponent>().mesh;
-                            mesh.lease = GE::AssetLease(&assetManager(), mesh.id);
+                            mesh = GE::AssetHandle<GE::Mesh>(mesh.id(), assetManager());
                         }
                     }
                 });

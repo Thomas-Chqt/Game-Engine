@@ -7,12 +7,19 @@
 #include "Project.hpp"
 #include "EditorCamera.hpp"
 
+#include <Game-Engine/AssetID.hpp>
+#include <Game-Engine/AssetTypes.hpp>
+#include <Game-Engine/Components.hpp>
 #include <Game-Engine/Scene.hpp>
 #include <Game-Engine/Entity.hpp>
+#include <Game-Engine/ECSView.hpp>
 
-#include <cassert>
-#include <ranges>
+#include <uuid.h>
+#include <yaml-cpp/node/node.h>
+
+#include <format>
 #include <utility>
+#include <variant>
 
 namespace YAML
 {
@@ -24,18 +31,22 @@ struct convert<GE::Scene>
     {
         Node node;
         node["name"] = rhs.name();
-        node["activeCamera"] = rhs.activeCamera().transform([](const auto& camera) { return camera.entityId; });
+        if (const auto camera = rhs.activeCamera())
+            node["activeCamera"] = camera->entityId;
 
         if (rhs.ecsRegistry().entityCount() > 0)
         {
-            node["entities"] = rhs.ecsRegistry() | std::views::transform([&](GE::EntityID id) -> std::pair<GE::EntityID, std::vector<GE::ComponentVariant>> {
+            Node entities(NodeType::Sequence);
+            for (GE::EntityID id : rhs.ecsRegistry()) {
                 std::vector<GE::ComponentVariant> components;
                 GE::forEachType<GE::ECSComponentTypes>([&]<typename ComponentT>() {
                     if (rhs.ecsRegistry().template has<ComponentT>(id))
                         components.emplace_back(rhs.ecsRegistry().template get<ComponentT>(id));
                 });
-                return std::pair{id, std::move(components)};
-            }) | std::ranges::to<std::vector>();
+                entities.push_back(convert<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>::encode(
+                    {id, std::move(components)}));
+            }
+            node["entities"] = entities;
         }
 
         return node;
@@ -57,11 +68,23 @@ struct convert<GE::Scene>
 
         for (const Node& entityNode : node["entities"])
         {
-            const auto [entityId, components] = entityNode.as<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>();
+            std::pair<GE::EntityID, std::vector<GE::ComponentVariant>> decoded;
+            if (!convert<decltype(decoded)>::decode(entityNode, decoded))
+                return false;
+            auto& [entityId, components] = decoded;
+            if (rhs.ecsRegistry().isValidEntityID(entityId))
+                return false;
             rhs.ecsRegistry().registerEntityID(entityId);
             GE::Entity entity{&rhs.ecsRegistry(), entityId};
-            for (const GE::ComponentVariant& component : components)
-                std::visit([&]<typename ComponentT>(const ComponentT& value) { entity.emplace<ComponentT>(value); }, component);
+            for (const GE::ComponentVariant& component : components) {
+                if (!std::visit([&]<typename ComponentT>(const ComponentT& value) {
+                    if (entity.has<ComponentT>())
+                        return false;
+                    entity.emplace<ComponentT>(value);
+                    return true;
+                }, component))
+                    return false;
+            }
         }
 
         if (camera && !rhs.ecsRegistry().isValidEntityID(*camera))
@@ -107,27 +130,34 @@ struct convert<GE_Editor::EditorCamera>
     }
 };
 
-Node convert<GE_Editor::Project>::encode(const GE_Editor::Project &rhs)
+Node convert<GE_Editor::Project>::encode(const GE_Editor::Project& rhs, const GE::AssetRegistry& registry)
 {
     Node node;
 
     node["name"] = rhs.name;
 
-    if (rhs.resourceDir.has_value())
-        node["resourceDir"] = rhs.resourceDir->string();
-
     if (rhs.scriptLibPath.has_value())
         node["scriptLib"] = std::filesystem::path(*rhs.scriptLibPath).replace_extension().string();
 
-    if (rhs.registeredAssets.empty() == false)
-        node["registeredAssets"] = rhs.registeredAssets;
+    std::vector<GE::AssetID> pending;
+    const auto collectMeshIDs = [&](const GE::Scene& scene) {
+        for (auto [mesh] : scene.ecsRegistry() | GE::const_ECSView<GE::MeshComponent>())
+            pending.push_back(mesh.mesh.id());
+    };
+    collectMeshIDs(rhs.rootScene);
+    for (const auto& scene : rhs.scenes)
+        collectMeshIDs(scene);
+
+    node["assets"] = GE_Editor::encodeAssetRecords(registry, std::move(pending));
+    node["root_scene"] = convert<GE::Scene>::encode(rhs.rootScene);
 
     if (rhs.inputs.empty() == false)
         node["inputs"] = rhs.inputs;
 
-    node["scenes"] = rhs.scenes;
-
-    node["rootScene"] = rhs.rootScene;
+    Node scenes(NodeType::Sequence);
+    for (const auto& scene : rhs.scenes)
+        scenes.push_back(convert<GE::Scene>::encode(scene));
+    node["scenes"] = scenes;
 
     node["editorCamera"] = rhs.editorCamera;
 
@@ -142,14 +172,12 @@ bool convert<GE_Editor::Project>::decode(const Node& node, GE_Editor::Project& r
 {
     if (!node.IsMap())
         return false;
-    if (!node["name"] || !node["scenes"] || !node["rootScene"] || !node["editorCamera"] || !node["imguiSettings"])
+    if (!node["name"] || !node["assets"] || !node["scenes"] || !node["root_scene"] || !node["editorCamera"] || !node["imguiSettings"])
         return false;
-    if (!node["scenes"] || !node["scenes"].IsSequence())
+    if (!node["scenes"].IsSequence())
         return false;
 
     rhs.name = node["name"].as<std::string>();
-
-    rhs.resourceDir = node["resourceDir"] ? std::make_optional(std::filesystem::path(node["resourceDir"].as<std::string>())) : std::nullopt;
 
     if (node["scriptLib"]) {
         rhs.scriptLibPath = std::filesystem::path(node["scriptLib"].as<std::string>());
@@ -159,19 +187,36 @@ bool convert<GE_Editor::Project>::decode(const Node& node, GE_Editor::Project& r
         rhs.scriptLibPath = std::nullopt;
     }
 
-    rhs.registeredAssets = node["registeredAssets"]
-        ? node["registeredAssets"].as<std::vector<std::tuple<std::string, GE::VAssetLocation, GE::AssetID, std::vector<GE::AssetID>>>>()
-        : std::vector<std::tuple<std::string, GE::VAssetLocation, GE::AssetID, std::vector<GE::AssetID>>>{};
+    if (!GE_Editor::decodeAssetRecords(node["assets"], rhs.assets))
+        return false;
 
     rhs.inputs = node["inputs"]
         ? node["inputs"].as<std::vector<std::pair<std::string, GE::VInput>>>()
         : std::vector<std::pair<std::string, GE::VInput>>{};
 
-    rhs.scenes = std::ranges::subrange(node["scenes"].begin(), node["scenes"].end())
-        | std::views::transform([](const Node& node){ return node.as<GE::Scene>(); })
-        | std::ranges::to<std::vector>();
+    const auto decodeScene = [&](const Node& sceneNode, GE::Scene& scene) {
+        if (!convert<GE::Scene>::decode(sceneNode, scene))
+            return false;
+        for (auto [mesh] : std::as_const(scene).ecsRegistry() | GE::const_ECSView<GE::MeshComponent>()) {
+            const auto id = mesh.mesh.id();
+            const auto it = rhs.assets.records().find(id);
+            if (it == rhs.assets.records().end() || it->second->type() != GE::AssetType::mesh)
+                throw RepresentationException(sceneNode.Mark(), std::format(
+                    "scene {} references a missing or wrong-type mesh {}", scene.name(), uuids::to_string(id)));
+        }
+        return true;
+    };
 
-    rhs.rootScene = node["rootScene"].as<GE::Scene>();
+    if (!decodeScene(node["root_scene"], rhs.rootScene))
+        return false;
+
+    rhs.scenes.clear();
+    for (const Node& sceneNode : node["scenes"]) {
+        GE::Scene scene;
+        if (!decodeScene(sceneNode, scene))
+            return false;
+        rhs.scenes.push_back(std::move(scene));
+    }
 
     rhs.editorCamera = node["editorCamera"].as<GE_Editor::EditorCamera>();
 

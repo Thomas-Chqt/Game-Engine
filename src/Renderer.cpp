@@ -50,14 +50,12 @@ namespace GE
 namespace
 {
 
-constexpr uint32_t MAX_TEXTURES = 4096;
-
 uint16_t floatToSaturatedHalf(float value)
 {
     constexpr float maxFiniteHalf = 65504.0f;
     value = std::clamp(value, -maxFiniteHalf, maxFiniteHalf);
 
-    const uint32_t bits = std::bit_cast<uint32_t>(value);
+    const auto bits = std::bit_cast<uint32_t>(value);
     const uint32_t sign = (bits >> 16) & 0x8000u;
     const int32_t exponent = static_cast<int32_t>((bits >> 23) & 0xFFu) - 127 + 15;
     const uint32_t mantissa = bits & 0x7FFFFFu;
@@ -484,20 +482,20 @@ std::shared_ptr<gfx::Texture> createBrdfLut(gfx::Device& device, gfx::ShaderLib&
 
 }
 
-Renderer::Renderer(gfx::Device* device, AssetManager* assetManager, gfx::Surface* surface)
-    : m_device(device)
-    , m_assetManager(assetManager)
-    , m_surface(surface)
+Renderer::Renderer(gfx::Device& device, gfx::Surface& surface, const TextureTable& textureTable)
+    : m_device(&device)
+    , m_surface(&surface)
+    , m_textureTable(&textureTable)
     , m_tracyGfxCtx(TracyGFXContext(*m_device))
 {
     assert(m_device);
-    assert(m_assetManager);
     assert(m_surface);
 
     auto environmentPrecomputeSlib = m_device->newShaderLib(SHADER_DIR "/equirectangularToCubemap.slib");
     auto irradiancePrecomputeSlib = m_device->newShaderLib(SHADER_DIR "/convolveDiffuseIrradiance.slib");
     auto prefilterPrecomputeSlib = m_device->newShaderLib(SHADER_DIR "/prefilterEnvironment.slib");
     auto brdfPrecomputeSlib = m_device->newShaderLib(SHADER_DIR "/integrateBrdf.slib");
+
     m_environmentCubemap = createEnvironmentCubemap(*m_device, *environmentPrecomputeSlib);
     m_irradianceCubemap = createIrradianceCubemap(*m_device, *irradiancePrecomputeSlib, m_environmentCubemap);
     m_prefilteredEnvironmentCubemap = createPrefilteredEnvironmentCubemap(*m_device, *prefilterPrecomputeSlib, m_environmentCubemap);
@@ -517,7 +515,7 @@ Renderer::Renderer(gfx::Device* device, AssetManager* assetManager, gfx::Surface
             { .type = gfx::BindingType::sampler, .usages = gfx::BindingUsage::fragmentRead }
         }
     });
-    auto environmentPool = m_device->newParameterBlockPool({
+    std::unique_ptr<gfx::ParameterBlockPool> environmentPool = m_device->newParameterBlockPool({
         .maxBindingCount = {{gfx::BindingType::sampledTexture, 4}, {gfx::BindingType::sampler, 2}}
     });
     std::shared_ptr<gfx::Sampler> environmentSampler = m_device->newSampler({
@@ -528,11 +526,13 @@ Renderer::Renderer(gfx::Device* device, AssetManager* assetManager, gfx::Surface
         .magFilter = gfx::SamplerMinMagFilter::Linear,
         .mipFilter = gfx::SamplerMipFilter::Linear
     });
+
     m_environmentBlock = environmentPool->get(environmentLayout);
     m_environmentBlock->setBinding(0, m_irradianceCubemap);
     m_environmentBlock->setBinding(1, m_prefilteredEnvironmentCubemap);
     m_environmentBlock->setBinding(2, m_brdfLut);
     m_environmentBlock->setBinding(3, environmentSampler);
+
     m_skyboxBlock = environmentPool->get(skyboxLayout);
     m_skyboxBlock->setBinding(0, m_environmentCubemap);
     m_skyboxBlock->setBinding(1, environmentSampler);
@@ -548,33 +548,7 @@ Renderer::Renderer(gfx::Device* device, AssetManager* assetManager, gfx::Surface
         .parameterBlockLayouts = {skyboxLayout}
     });
 
-    std::shared_ptr<gfx::ParameterBlockLayout> textureTablePBLayout = m_device->newParameterBlockLayout(gfx::ParameterBlockLayout::Descriptor{
-        .bindings = {
-            gfx::ParameterBlockBinding{ .type = gfx::BindingType::sampler,        .usages = gfx::BindingUsage::fragmentRead },
-            gfx::ParameterBlockBinding{ .type = gfx::BindingType::sampledTexture, .usages = gfx::BindingUsage::fragmentRead, .count = MAX_TEXTURES },
-        }
-    });
-
-    m_textureTableBlock = m_device->newParameterBlockPool(gfx::ParameterBlockPool::Descriptor{
-        .maxBindingCount = {
-            { gfx::BindingType::sampler, 1 },
-            { gfx::BindingType::sampledTexture, MAX_TEXTURES },
-        },
-        .updateAfterBind = true
-    })->get(textureTablePBLayout);
-
-    m_textureTableBlock->setBinding(0, std::shared_ptr<gfx::Sampler>(m_device->newSampler(gfx::Sampler::Descriptor{
-        .sAddressMode = gfx::SamplerAddressMode::Repeat,
-        .tAddressMode = gfx::SamplerAddressMode::Repeat,
-        .rAddressMode = gfx::SamplerAddressMode::Repeat,
-        .minFilter = gfx::SamplerMinMagFilter::Linear,
-        .magFilter = gfx::SamplerMinMagFilter::Linear,
-        .mipFilter = gfx::SamplerMipFilter::Linear
-    })));
-    m_textureTable = std::make_shared<TextureTable>(m_textureTableBlock.get(), 1);
-    m_assetManager->attachTextureTable(m_textureTable);
-
-    m_frameDataBlockLayout = m_device->newParameterBlockLayout({
+    m_frameDataPBlockLayout = m_device->newParameterBlockLayout({
         .bindings = {
             { .type = gfx::BindingType::constantBuffer,   .usages = gfx::BindingUsage::vertexRead | gfx::BindingUsage::fragmentRead },
             { .type = gfx::BindingType::structuredBuffer, .usages = gfx::BindingUsage::vertexRead | gfx::BindingUsage::fragmentRead },
@@ -615,8 +589,8 @@ Renderer::Renderer(gfx::Device* device, AssetManager* assetManager, gfx::Surface
         .blendOperation = gfx::BlendOperation::blendingOff,
         .cullMode = gfx::CullMode::back,
         .parameterBlockLayouts = {
-            textureTablePBLayout,
-            m_frameDataBlockLayout,
+            m_textureTable->layout(),
+            m_frameDataPBlockLayout,
             m_texturedMaterialPBlockLayout,
             environmentLayout
         }
@@ -629,41 +603,19 @@ Renderer::Renderer(gfx::Device* device, AssetManager* assetManager, gfx::Surface
 
         inFlightData.parameterBlockPool = m_device->newParameterBlockPool({
             .maxBindingCount = {
-                {gfx::BindingType::constantBuffer, 2},
-                {gfx::BindingType::structuredBuffer, 3},
+                { gfx::BindingType::constantBuffer,   2 },
+                { gfx::BindingType::structuredBuffer, 3 },
             }
         });
         assert(inFlightData.parameterBlockPool);
     }
 }
 
-FrameGraphBuilder Renderer::newFrameGraphBuilder()
-{
-    return {m_textureTable.get(), m_assetManager};
-}
-
 void Renderer::renderFrame(FrameGraph frameGraph)
 {
     ZoneScoped;
 
-    if (cfd.waitedCmdBuffer != nullptr)
-    {
-        ZoneScopedN("Renderer::wait_in-flight_frame");
-        m_device->waitCommandBuffer(*cfd.waitedCmdBuffer);
-        TracyGFXCollect(*m_device, m_tracyGfxCtx);
-        cfd.waitedCmdBuffer = nullptr;
-
-        for (PendingReadback& readback : cfd.pendingReadbacks)
-        {
-            assert(readback.buffer);
-            assert(readback.request);
-            assert(readback.buffer->storageMode() == gfx::ResourceStorageMode::hostVisible);
-            readback.request->resolve(std::span<std::byte>(readback.buffer->content<std::byte>(), readback.buffer->size()));
-        }
-
-        cfd.commandBufferPool->reset();
-        cfd.parameterBlockPool->reset();
-    }
+    finishFrame(cfd);
 
     TracyCZoneN(rendererPreparetextures, "Renderer::prepare_textures", true);
     std::vector<std::shared_ptr<gfx::Texture>> textureMap(frameGraph.textures.size());
@@ -750,11 +702,10 @@ void Renderer::renderFrame(FrameGraph frameGraph)
 
         FramePass::ExecuteContext framePassContext = {
             .device = *m_device,
-            .assetManager = *m_assetManager,
             .commandBuffer = *commandBuffer,
             .parameterBlockPool = *cfd.parameterBlockPool,
-            .textureTableBlock = m_textureTableBlock,
-            .frameDataBlockLayout = m_frameDataBlockLayout,
+            .textureTable = *m_textureTable,
+            .frameDataBlockLayout = m_frameDataPBlockLayout,
             .texture = [&](FrameGraph::TextureRef ref){ return textureMap.at(ref); },
             .buffer = [&](FrameGraph::BufferRef ref){ return bufferMap.at(ref); },
             .texturedMaterialPBlockLayout = m_texturedMaterialPBlockLayout,
@@ -828,15 +779,45 @@ void Renderer::renderFrame(FrameGraph frameGraph)
 
     m_device->submitCommandBuffers(commandBuffer);
     cfd.waitedCmdBuffer = commandBuffer.get();
+    cfd.retainedTextures = std::move(frameGraph.retainedTextures);
 
     cfd.textureCache = std::move(newTextureCache);
     cfd.bufferCache = std::move(newBufferCache);
     m_frameIdx = (m_frameIdx + 1) % maxFrameInFlight;
 }
 
+void Renderer::drain()
+{
+    for (uint8_t offset = 0; offset < maxFrameInFlight; ++offset)
+        finishFrame(m_inFlightDatas.at((m_frameIdx + offset) % maxFrameInFlight));
+}
+
 Renderer::~Renderer()
 {
     m_device->waitIdle();
+}
+
+void Renderer::finishFrame(InFlightData& frame)
+{
+    if (frame.waitedCmdBuffer == nullptr)
+        return;
+
+    ZoneScopedN("Renderer::wait_in-flight_frame");
+    m_device->waitCommandBuffer(*frame.waitedCmdBuffer);
+    frame.retainedTextures.clear();
+    TracyGFXCollect(*m_device, m_tracyGfxCtx);
+    frame.waitedCmdBuffer = nullptr;
+
+    for (PendingReadback& readback : frame.pendingReadbacks)
+    {
+        assert(readback.buffer);
+        assert(readback.request);
+        assert(readback.buffer->storageMode() == gfx::ResourceStorageMode::hostVisible);
+        readback.request->resolve(std::span<std::byte>(readback.buffer->content<std::byte>(), readback.buffer->size()));
+    }
+    frame.pendingReadbacks.clear();
+    frame.commandBufferPool->reset();
+    frame.parameterBlockPool->reset();
 }
 
 } // namespace GE

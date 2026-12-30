@@ -1,6 +1,9 @@
 #pragma once
 
 #include "Game-Engine/AssetHandle.hpp"
+
+#include <Graphics/Texture.hpp>
+
 #include <glm/glm.hpp>
 
 namespace GE
@@ -9,17 +12,16 @@ namespace GE
 struct Material
 {
     glm::vec4 baseColor;
-    AssetHandle baseColorTexture;
+    AssetHandle<gfx::Texture> baseColorTexture;
 
     float metallic;
     float roughness;
-    AssetHandle metallicRoughnessTexture;
-    AssetHandle normalTexture;
-    float normalScale;
+    AssetHandle<gfx::Texture> metallicRoughnessTexture;
+
+    AssetHandle<gfx::Texture> normalTexture;
 
     glm::vec3 emissiveColor;
-    AssetHandle emissiveTexture;
-
+    AssetHandle<gfx::Texture> emissiveTexture;
 };
 
 }

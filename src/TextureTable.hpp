@@ -9,17 +9,14 @@
 #ifndef TEXTURETABLE_HPP
 #define TEXTURETABLE_HPP
 
-#include "Game-Engine/AssetManager.hpp"
-
+#include <Graphics/CommandBuffer.hpp>
 #include <Graphics/Device.hpp>
 #include <Graphics/ParameterBlock.hpp>
 #include <Graphics/ParameterBlockLayout.hpp>
 #include <Graphics/ParameterBlockPool.hpp>
-#include <Graphics/Sampler.hpp>
 #include <Graphics/Texture.hpp>
 
 #include <cstdint>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -34,20 +31,19 @@ public:
     TextureTable(const TextureTable&) = delete;
     TextureTable(TextureTable&&) = delete;
 
-    TextureTable(gfx::ParameterBlock*, uint32_t bindingIndex);
+    explicit TextureTable(gfx::Device&);
 
-    uint32_t textureIndex(AssetID) const;
+    std::shared_ptr<gfx::ParameterBlockLayout> layout() const; // TODO return std::shared_ptr<const gfx::ParameterBlockLayout>
+    void bind(gfx::CommandBuffer&, uint32_t index) const;
 
-    void addTexture(AssetID, const std::shared_ptr<gfx::Texture>&);
-    void removeTexture(AssetID);
+    uint32_t addTexture(const std::shared_ptr<gfx::Texture>&);
+    void removeTexture(uint32_t slot);
 
     ~TextureTable() = default;
 
 private:
-    gfx::ParameterBlock* m_parameterBlock;
-    uint32_t m_bindingIndex;
-
-    std::map<AssetID, uint32_t> m_textureIndices;
+    std::shared_ptr<gfx::ParameterBlockLayout> m_layout;
+    std::shared_ptr<gfx::ParameterBlock> m_parameterBlock;
     std::set<uint32_t> m_freeTextureIndices;
 
     mutable std::mutex m_mutex;

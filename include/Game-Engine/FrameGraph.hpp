@@ -9,7 +9,7 @@
 #ifndef FRAMEGRAPH_HPP
 #define FRAMEGRAPH_HPP
 
-#include "Game-Engine/AssetManager.hpp"
+#include "Game-Engine/AssetHandle.hpp"
 #include "Graphics/Device.hpp"
 
 #include <Graphics/Buffer.hpp>
@@ -44,6 +44,7 @@ namespace GE
 {
 
 struct FramePass;
+class TextureTable;
 
 struct FrameGraph
 {
@@ -96,6 +97,7 @@ struct FrameGraph
     TextureRef backBuffer = std::numeric_limits<TextureRef>::max();
     std::vector<FramePass> passes;
     std::vector<std::unique_ptr<ReadbackBase>> readbacks;
+    std::vector<AssetHandle<gfx::Texture>> retainedTextures;
 };
 
 struct FramePass
@@ -109,10 +111,9 @@ struct FramePass
     struct ExecuteContext
     {
         gfx::Device& device;
-        AssetManager& assetManager;
         gfx::CommandBuffer& commandBuffer;
         gfx::ParameterBlockPool& parameterBlockPool;
-        std::shared_ptr<gfx::ParameterBlock> textureTableBlock;
+        const TextureTable& textureTable;
         std::shared_ptr<gfx::ParameterBlockLayout> frameDataBlockLayout;
 
         std::function<std::shared_ptr<gfx::Texture>(FrameGraph::TextureRef)> texture;
@@ -139,16 +140,12 @@ struct FramePass
     std::function<void(ExecuteContext&)> execute;
 };
 
-class TextureTable;
-
 class FrameGraphBuilder
 {
 public:
-    FrameGraphBuilder() = delete;
+    FrameGraphBuilder() = default;
     FrameGraphBuilder(const FrameGraphBuilder&) = delete;
     FrameGraphBuilder(FrameGraphBuilder&&) = default;
-
-    FrameGraphBuilder(TextureTable*, AssetManager*);
 
     FrameGraph::TextureRef newTexture(const gfx::Texture::Descriptor&);
     FrameGraph::TextureRef newTexture(std::pair<uint32_t, uint32_t> size, gfx::PixelFormat);
@@ -180,16 +177,13 @@ public:
     auto readback(FrameGraph::BufferRef, F&&)
         -> std::future<std::invoke_result_t<F, std::span<std::byte>>>;
 
-    AssetManager& assetManager() const;
-    uint32_t textureIndex(AssetID) const;
+    uint32_t textureIndex(const AssetHandle<gfx::Texture>&);
 
     FrameGraph build() &&;
 
     ~FrameGraphBuilder() = default;
 
 private:
-    TextureTable* m_textureTable;
-    AssetManager* m_assetManager;
     FrameGraph m_frameGraph;
     std::map<std::string, FrameGraph::TextureRef, std::less<>> m_textureNames;
     size_t m_nextOffset = 0;

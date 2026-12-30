@@ -45,7 +45,7 @@ Scene Scene::snapshot() const
 {
     Scene result = *this;
     for (auto [mesh] : result.m_ecsRegistry | ECSView<MeshComponent>())
-        mesh.mesh.lease = {};
+        mesh.mesh = AssetHandle<Mesh>(mesh.mesh.id());
     for (auto [script] : result.m_ecsRegistry | ECSView<ScriptComponent>())
         script.instance.reset();
     return result;
@@ -79,9 +79,9 @@ std::vector<std::shared_future<void>> loadEntityAssets(ECSRegistry& registry, As
         if (!registry.has<MeshComponent>(id))
             return;
         auto& handle = registry.get<MeshComponent>(id).mesh;
-        if (!handle.lease)
-            handle.lease = AssetLease(&assets, handle.id);
-        completions.push_back(handle.lease.completion());
+        if (!handle.isValid())
+            handle = AssetHandle<Mesh>(handle.id(), assets);
+        completions.push_back(handle.completion());
     };
     if (ids) {
         for (EntityID id : *ids)

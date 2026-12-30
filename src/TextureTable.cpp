@@ -9,59 +9,80 @@
 #include "TextureTable.hpp"
 #include "Graphics/Enums.hpp"
 
+#include <Graphics/Sampler.hpp>
+
 #include <cassert>
 #include <cstdint>
 #include <ranges>
 
 constexpr uint32_t MAX_TEXTURES = 4096;
+constexpr uint32_t SAMPLER_BINDING = 0;
+constexpr uint32_t TEXTURE_BINDING = 1;
 
 namespace GE
 {
 
-TextureTable::TextureTable(gfx::ParameterBlock* parameterBlock, uint32_t bindingIndex)
-    : m_parameterBlock(parameterBlock)
-    , m_bindingIndex(bindingIndex)
+TextureTable::TextureTable(gfx::Device& device)
 {
-    assert(parameterBlock);
-    assert(parameterBlock->layout()->bindings().at(m_bindingIndex).type == gfx::BindingType::sampledTexture);
-    assert(parameterBlock->layout()->bindings().at(m_bindingIndex).count == MAX_TEXTURES);
+    m_layout = device.newParameterBlockLayout({
+        .bindings = {
+            { .type = gfx::BindingType::sampler,        .usages = gfx::BindingUsage::fragmentRead },
+            { .type = gfx::BindingType::sampledTexture, .usages = gfx::BindingUsage::fragmentRead, .count = MAX_TEXTURES },
+        }
+    });
+    m_parameterBlock = device.newParameterBlockPool({
+        .maxBindingCount = {
+            { gfx::BindingType::sampler, 1 },
+            { gfx::BindingType::sampledTexture, MAX_TEXTURES },
+        },
+        .updateAfterBind = true
+    })->get(m_layout);
+    m_parameterBlock->setBinding(SAMPLER_BINDING, std::shared_ptr<gfx::Sampler>(device.newSampler({
+        .sAddressMode = gfx::SamplerAddressMode::Repeat,
+        .tAddressMode = gfx::SamplerAddressMode::Repeat,
+        .rAddressMode = gfx::SamplerAddressMode::Repeat,
+        .minFilter = gfx::SamplerMinMagFilter::Linear,
+        .magFilter = gfx::SamplerMinMagFilter::Linear,
+        .mipFilter = gfx::SamplerMipFilter::Linear
+    })));
 
     m_freeTextureIndices = std::views::iota(uint32_t{0}, MAX_TEXTURES) | std::ranges::to<std::set>();
 }
 
-uint32_t TextureTable::textureIndex(AssetID assetId) const
+std::shared_ptr<gfx::ParameterBlockLayout> TextureTable::layout() const
 {
-    std::scoped_lock lock(m_mutex);
-    assert(m_textureIndices.contains(assetId));
-    return m_textureIndices.at(assetId);
+    return m_layout;
 }
 
-void TextureTable::addTexture(AssetID assetId, const std::shared_ptr<gfx::Texture>& texture)
+void TextureTable::bind(gfx::CommandBuffer& commandBuffer, uint32_t index) const
+{
+    std::scoped_lock lock(m_mutex);
+    commandBuffer.setParameterBlock(m_parameterBlock, index);
+}
+
+uint32_t TextureTable::addTexture(const std::shared_ptr<gfx::Texture>& texture)
 {
     std::scoped_lock lock(m_mutex);
 
     assert(texture);
-    assert(m_parameterBlock);
-    assert(m_textureIndices.contains(assetId) == false);
     assert(m_freeTextureIndices.empty() == false);
 
-    const uint32_t index = m_freeTextureIndices.extract(m_freeTextureIndices.begin()).value();
-    m_parameterBlock->setBinding(m_bindingIndex, index, texture);
-    m_textureIndices.emplace(assetId, index);
+    const auto freeSlot = m_freeTextureIndices.begin();
+    const uint32_t slot = *freeSlot;
+    m_parameterBlock->setBinding(TEXTURE_BINDING, slot, texture);
+    m_freeTextureIndices.erase(freeSlot);
+    return slot;
 }
 
-void TextureTable::removeTexture(AssetID assetId)
+void TextureTable::removeTexture(uint32_t slot)
 {
     std::scoped_lock lock(m_mutex);
 
-    assert(m_parameterBlock);
-    assert(m_textureIndices.contains(assetId));
+    assert(slot < MAX_TEXTURES);
+    assert(m_freeTextureIndices.contains(slot) == false);
 
-    const uint32_t index = m_textureIndices.extract(assetId).mapped();
-    m_parameterBlock->clearBinding(1, index);
-
-    [[maybe_unused]] const auto [_, inserted] = m_freeTextureIndices.insert(index);
-    assert(inserted);
+    m_parameterBlock->clearBinding(TEXTURE_BINDING, slot);
+    m_freeTextureIndices.insert(slot);
 }
 
-} // namespace GE::detail
+} // namespace GE

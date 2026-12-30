@@ -22,6 +22,13 @@ struct convert<glm::vec3>
 };
 
 template<>
+struct convert<glm::vec4>
+{
+    static Node encode(const glm::vec4& rhs);
+    static bool decode(const Node& node, glm::vec4& rhs);
+};
+
+template<>
 struct convert<glm::quat>
 {
     static Node encode(const glm::quat& rhs);

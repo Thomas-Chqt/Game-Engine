@@ -11,6 +11,7 @@
 #define MESH_HPP
 
 #include "Game-Engine/AssetHandle.hpp"
+#include "Game-Engine/Material.hpp"
 
 #include <Graphics/Buffer.hpp>
 
@@ -36,7 +37,7 @@ struct SubMesh
     std::string name;
     std::shared_ptr<gfx::Buffer> vertexBuffer;
     std::shared_ptr<gfx::Buffer> indexBuffer;
-    AssetHandle material;
+    AssetHandle<Material> material;
 };
 
 struct Mesh

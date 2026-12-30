@@ -8,13 +8,12 @@
 
 #include "Game-Engine/BuiltInPasses.hpp"
 
-#include "Game-Engine/AssetManager.hpp"
+#include "Game-Engine/AssetID.hpp"
 #include "Game-Engine/Components.hpp"
 #include "Game-Engine/ECSView.hpp"
-#include "Game-Engine/ECSRegistry.hpp"
-#include "Game-Engine/Entity.hpp"
 #include "Game-Engine/Material.hpp"
 #include "Game-Engine/Mesh.hpp"
+#include "TextureTable.hpp"
 
 #include "shaders/FrameData.slang"
 #include "shaders/Light.slang"
@@ -32,19 +31,13 @@
 #include <tracy/TracyC.h>
 
 #include <algorithm>
-#include <bit>
 #include <cassert>
-#include <chrono>
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <memory>
 #include <span>
-#include <string>
-#include <type_traits>
 #include <unordered_map>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace GE
@@ -101,7 +94,6 @@ void TexturedGeometryPass::record(FrameGraphBuilder& builder) const
 
     assert(m_scene);
     const Scene& scene = *m_scene;
-    AssetManager& assetManager = builder.assetManager();
 
     uint32_t directionalLightCount = 0;
     uint32_t pointLightCount = 0;
@@ -157,7 +149,7 @@ void TexturedGeometryPass::record(FrameGraphBuilder& builder) const
     TracyCZoneN(TracyCZoneN_setup, "TexturedGeometryPass::setup_renderable_record", true);
     std::unordered_map<std::pair<std::shared_ptr<gfx::Buffer>, std::shared_ptr<gfx::Buffer>>, std::vector<Renderable>, BufferPairHash> renderables;
     std::vector<shader::textured::Material> materials;
-    std::unordered_map<std::shared_ptr<Material>, uint32_t> materialIndices;
+    std::unordered_map<AssetID, uint32_t> materialIndices;
     auto renderableEntities = scene.ecsRegistry() | const_ECSView<TransformComponent, MeshComponent>();
     auto renderableEntitiesSize = renderables.size();
     renderables.reserve(renderableEntitiesSize);
@@ -171,36 +163,34 @@ void TexturedGeometryPass::record(FrameGraphBuilder& builder) const
         m_pickingEntities->clear();
     for (const auto& entity : renderableEntities)
     {
-        const auto& [transform, mesh] = entity;
-        if (!mesh.mesh.lease)
+        const auto& [transform, meshComponent] = entity;
+        assert(meshComponent.mesh.isValid());
+        if (meshComponent.mesh.isReady() == false)
             continue;
-        auto completion = mesh.mesh.lease.completion();
-        if (completion.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            continue;
-        completion.get();
 
         const uint64_t pickingId = nextPickingId++;
         if (m_pickingEntities)
             m_pickingEntities->push_back(entity.entityId);
-        std::shared_ptr<Mesh> loadedMesh = assetManager.getAsset<Mesh>(mesh.mesh.id);
-
-        for (const SubMesh& submesh : loadedMesh->subMeshes)
+        for (const SubMesh& submesh : meshComponent.mesh.ressource().subMeshes)
         {
-            const auto material = assetManager.getAsset<Material>(submesh.material.id);
-
             TracyCZoneN(TracyCZoneN_add_material, "add_material", true);
-            auto [it, inserted] = materialIndices.try_emplace(material, static_cast<uint32_t>(materials.size()));
+            auto [it, inserted] = materialIndices.try_emplace(submesh.material.id(), static_cast<uint32_t>(materials.size()));
             if (inserted) {
+                assert(submesh.material.isValid() && submesh.material.isReady());
+                const Material& material = submesh.material.ressource();
+                assert(material.baseColorTexture.isValid() && material.baseColorTexture.isReady());
+                assert(material.emissiveTexture.isValid() && material.emissiveTexture.isReady());
+                assert(material.metallicRoughnessTexture.isValid() && material.metallicRoughnessTexture.isReady());
+                assert(material.normalTexture.isValid() && material.normalTexture.isReady());
                 materials.push_back(shader::textured::Material{
-                    .baseColor = material->baseColor,
-                    .emissiveColor = material->emissiveColor,
-                    .metallic = material->metallic,
-                    .roughness = material->roughness,
-                    .normalScale = material->normalScale,
-                    .baseColorTextureIdx = builder.textureIndex(material->baseColorTexture.id),
-                    .emissiveTextureIdx = builder.textureIndex(material->emissiveTexture.id),
-                    .metallicRoughnessTextureIdx = builder.textureIndex(material->metallicRoughnessTexture.id),
-                    .normalTextureIdx = builder.textureIndex(material->normalTexture.id)
+                    .baseColor = material.baseColor,
+                    .emissiveColor = material.emissiveColor,
+                    .metallic = material.metallic,
+                    .roughness = material.roughness,
+                    .baseColorTextureIdx = builder.textureIndex(material.baseColorTexture),
+                    .emissiveTextureIdx = builder.textureIndex(material.emissiveTexture),
+                    .metallicRoughnessTextureIdx = builder.textureIndex(material.metallicRoughnessTexture),
+                    .normalTextureIdx = builder.textureIndex(material.normalTexture),
                 });
             }
             TracyCZoneEnd(TracyCZoneN_add_material);
@@ -248,7 +238,15 @@ void TexturedGeometryPass::record(FrameGraphBuilder& builder) const
             .loadAction = gfx::LoadAction::clear,
             .clearValue = gfx::ClearValue::depth(1.0f)
         },
-        .execute = [frameDataBuffer, directionalLightsBuffer, pointLightsBuffer, materialsBuffer, skyboxViewProjection=m_viewProjectionMatrix * glm::translate(glm::mat4(1.0f), m_cameraPosition), renderables=std::move(renderables)](FramePass::ExecuteContext& ctx){
+        .execute = [
+            frameDataBuffer,
+            directionalLightsBuffer,
+            pointLightsBuffer,
+            materialsBuffer,
+            skyboxViewProjection=m_viewProjectionMatrix * glm::translate(glm::mat4(1.0f), m_cameraPosition),
+            renderables=std::move(renderables)
+        ] (FramePass::ExecuteContext& ctx)
+        {
             ZoneScopedN("TexturedGeometryPass::execute");
 
             if (!renderables.empty())
@@ -262,16 +260,17 @@ void TexturedGeometryPass::record(FrameGraphBuilder& builder) const
                 materialPBlock->setBinding(0, ctx.buffer(materialsBuffer));
 
                 ctx.commandBuffer.usePipeline(ctx.texturedPipeline);
-                ctx.commandBuffer.setParameterBlock(ctx.textureTableBlock, 0);
+                ctx.textureTable.bind(ctx.commandBuffer, 0);
                 ctx.commandBuffer.setParameterBlock(frameDataPBlock, 1);
                 ctx.commandBuffer.setParameterBlock(materialPBlock, 2);
                 ctx.commandBuffer.setParameterBlock(ctx.environmentBlock, 3);
 
-                for (auto& [key, value] : renderables) {
+                for (auto& [key, value] : renderables)
+                {
                     auto& [vertexBuffer, indexBuffer] = key;
-
                     ctx.commandBuffer.useVertexBuffer(vertexBuffer);
-                    for (const Renderable& renderable : value) {
+                    for (const Renderable& renderable : value)
+                    {
                         PushConstant pc {
                             .materialIndex = renderable.materialIndex,
                             .entityId = renderable.entityId,

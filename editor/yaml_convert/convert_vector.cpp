@@ -1,6 +1,7 @@
 #include "convert_vector.hpp"
 
 #include <yaml-cpp/yaml.h>
+#include <glm/ext/vector_float4.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
@@ -44,6 +45,30 @@ bool convert<glm::vec3>::decode(const Node& node, glm::vec3& rhs)
     rhs.z = node["z"].as<float>();
     return true;
 }
+
+// NOLINTBEGIN(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access) YAML mapping keys.
+Node convert<glm::vec4>::encode(const glm::vec4& rhs)
+{
+    Node node;
+    node["x"] = rhs.x;
+    node["y"] = rhs.y;
+    node["z"] = rhs.z;
+    node["w"] = rhs.w;
+    return node;
+}
+
+bool convert<glm::vec4>::decode(const Node& node, glm::vec4& rhs)
+{
+    if (!node.IsMap() || !node["x"] || !node["y"] || !node["z"] || !node["w"])
+        return false;
+
+    rhs.x = node["x"].as<float>();
+    rhs.y = node["y"].as<float>();
+    rhs.z = node["z"].as<float>();
+    rhs.w = node["w"].as<float>();
+    return true;
+}
+// NOLINTEND(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 
 Node convert<glm::quat>::encode(const glm::quat& rhs)
 {

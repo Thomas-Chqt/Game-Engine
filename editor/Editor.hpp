@@ -30,7 +30,6 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -66,7 +65,7 @@ private:
     void setPrimaryInputContext(GE::InputContext&);
     void processDropedFiles();
     void renderImgui();
-    void insertScene(std::string_view);
+    void insertScene(const GE::Scene&);
 
     std::unique_ptr<void, std::function<void(void*)>> m_imguiGuard;
 
@@ -77,7 +76,6 @@ private:
 
     std::string m_projectName;
 
-    std::optional<std::filesystem::path> m_resourceDir;
     std::optional<std::filesystem::path> m_scriptLibPath;
 
     std::vector<std::pair<std::string, GE::VInput>> m_gameInputs;
@@ -85,7 +83,7 @@ private:
     std::vector<GE::Scene> m_scenes;
 
     EditorCamera m_editorCamera;
-    std::optional<GE::Scene> m_editorRootScene;
+    GE::Scene m_editorRootScene;
     std::optional<GE::Entity> m_selectedEntity;
 
     std::optional<GE::Game> m_game;

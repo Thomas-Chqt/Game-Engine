@@ -13,14 +13,16 @@
 #include "Game-Engine/BuiltInPasses.hpp"
 #include "Game-Engine/FrameGraph.hpp"
 #include "Game-Engine/Game.hpp"
+#include "Game-Engine/GltfImporter.hpp"
 #include "Game-Engine/Material.hpp"
-#include "Game-Engine/MeshAssetLoader.hpp"
 #include "Game-Engine/Renderer.hpp"
 #include "Game-Engine/Scene.hpp"
 #include "Game-Engine/ScriptLibrary.hpp"
-#include "Game-Engine/TextureAssetLoader.hpp"
+#include "Game-Engine/AssetSource.hpp"
+#include "../src/AssetContainerCache.hpp"
+#include "../src/GltfAssetContainer.hpp"
+#include "../src/TextureLoader.hpp"
 #include "../src/TextureTable.hpp"
-#include "../editor/yaml_convert/convert_project.hpp"
 
 #include <Graphics/Buffer.hpp>
 #include <Graphics/CommandBuffer.hpp>
@@ -47,12 +49,17 @@
 #include <initializer_list>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <system_error>
+#include <thread>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace GE_tests
@@ -248,14 +255,29 @@ public:
     gfx::ShaderFunction& getFunction(const std::string&) override { return m_function; }
 
 private:
-    static std::filesystem::path emptyShaderPackagePath()
+    static const std::filesystem::path& emptyShaderPackagePath()
     {
-        const std::filesystem::path path = std::filesystem::temp_directory_path() / "ge_test_empty_shader_package.slib";
-        std::ofstream file(path, std::ios::binary | std::ios::trunc);
-        file.write("GFX_SHADER_PACKAGE", 18);
-        const uint32_t shaderCount = 0;
-        file.write(reinterpret_cast<const char*>(&shaderCount), sizeof(shaderCount)); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
-        return path;
+        struct EmptyShaderPackage
+        {
+            std::filesystem::path path = std::filesystem::temp_directory_path()
+                / ("ge_test_empty_shader_package_" + uuids::to_string(uuids::uuid_system_generator{}()) + ".slib");
+
+            EmptyShaderPackage()
+            {
+                std::ofstream file(path, std::ios::binary);
+                file.write("GFX_SHADER_PACKAGE", 18);
+                const uint32_t shaderCount = 0;
+                file.write(reinterpret_cast<const char*>(&shaderCount), sizeof(shaderCount)); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+            }
+
+            ~EmptyShaderPackage()
+            {
+                std::error_code error;
+                std::filesystem::remove(path, error);
+            }
+        };
+        static const EmptyShaderPackage package;
+        return package.path;
     }
 
     TestShaderFunction m_function;
@@ -423,7 +445,10 @@ protected:
         });
         ON_CALL(m_device, newCommandBufferPool()).WillByDefault([this]() {
             auto pool = std::make_unique<testing::NiceMock<MockCommandBufferPool>>();
-            m_commandBufferPools.push_back(pool.get());
+            {
+                std::scoped_lock lock(m_commandBufferPoolsMutex);
+                m_commandBufferPools.push_back(pool.get());
+            }
             ON_CALL(*pool, get()).WillByDefault(testing::Return(m_commandBuffer));
             return pool;
         });
@@ -434,46 +459,16 @@ protected:
 
     testing::NiceMock<MockDevice> m_device;
     std::shared_ptr<testing::NiceMock<MockParameterBlock>> m_textureParameterBlock;
-    std::shared_ptr<gfx::ParameterBlockLayout> m_textureParameterBlockLayout;
     std::vector<gfx::ParameterBlockPool::Descriptor> m_parameterBlockPoolDescriptors;
     std::shared_ptr<testing::NiceMock<MockCommandBuffer>> m_commandBuffer;
     std::vector<testing::NiceMock<MockCommandBufferPool>*> m_commandBufferPools;
+    std::mutex m_commandBufferPoolsMutex;
     GE::ThreadPool m_threadPool{1};
-
-    std::shared_ptr<GE::TextureTable> makeTextureTable()
-    {
-        m_textureParameterBlockLayout = m_device.newParameterBlockLayout({
-            .bindings = {
-                { .type = gfx::BindingType::sampler,        .usages = gfx::BindingUsage::fragmentRead },
-                { .type = gfx::BindingType::sampledTexture, .usages = gfx::BindingUsage::fragmentRead, .count = TEXTURE_TABLE_CAPACITY },
-            }
-        });
-        ON_CALL(*m_textureParameterBlock, layout()).WillByDefault(testing::Return(m_textureParameterBlockLayout));
-
-        std::unique_ptr<gfx::ParameterBlockPool> textureTableBlockPool = m_device.newParameterBlockPool({
-            .maxBindingCount = {
-                { gfx::BindingType::sampler, 1 },
-                { gfx::BindingType::sampledTexture, TEXTURE_TABLE_CAPACITY },
-            },
-            .updateAfterBind = true
-        });
-        std::shared_ptr<gfx::ParameterBlock> textureTableBlock = textureTableBlockPool->get(m_textureParameterBlockLayout);
-        textureTableBlock->setBinding(0, std::shared_ptr<gfx::Sampler>(m_device.newSampler(gfx::Sampler::Descriptor{})));
-
-        return std::make_shared<GE::TextureTable>(textureTableBlock.get(), 1);
-    }
-
-    std::shared_ptr<GE::TextureTable> attachTextureTable(GE::AssetManager& assetManager)
-    {
-        std::shared_ptr<GE::TextureTable> textureTable = makeTextureTable();
-        assetManager.attachTextureTable(textureTable);
-        return textureTable;
-    }
 };
 
-GE::FrameGraph makeEmptyFrameGraph(GE::Renderer& renderer)
+GE::FrameGraph makeEmptyFrameGraph()
 {
-    GE::FrameGraphBuilder builder = renderer.newFrameGraphBuilder();
+    GE::FrameGraphBuilder builder;
     const GE::FrameGraph::TextureRef backBuffer = builder.newTexture(testBackBufferDescriptor());
     builder.setBackBuffer(backBuffer);
     return std::move(builder).build();
@@ -481,10 +476,7 @@ GE::FrameGraph makeEmptyFrameGraph(GE::Renderer& renderer)
 
 TEST_F(AssetManagerMockDeviceTest, frameGraphGenericBuffersHaveNoUploadContentAndCanCreateReadbackFutures)
 {
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    std::shared_ptr<GE::TextureTable> textureTable = attachTextureTable(assetManager);
-
-    GE::FrameGraphBuilder builder(textureTable.get(), &assetManager);
+    GE::FrameGraphBuilder builder;
     const GE::FrameGraph::TextureRef backBuffer = builder.newTexture(testBackBufferDescriptor());
     builder.setBackBuffer(backBuffer);
 
@@ -513,10 +505,7 @@ TEST_F(AssetManagerMockDeviceTest, frameGraphGenericBuffersHaveNoUploadContentAn
 
 TEST_F(AssetManagerMockDeviceTest, frameGraphBlitPassAddsDeclaredCopyUsages)
 {
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    std::shared_ptr<GE::TextureTable> textureTable = attachTextureTable(assetManager);
-
-    GE::FrameGraphBuilder builder(textureTable.get(), &assetManager);
+    GE::FrameGraphBuilder builder;
     const GE::FrameGraph::TextureRef backBuffer = builder.newTexture(testBackBufferDescriptor());
     builder.setBackBuffer(backBuffer);
 
@@ -562,12 +551,12 @@ TEST_F(AssetManagerMockDeviceTest, frameGraphBlitPassAddsDeclaredCopyUsages)
 
 TEST_F(AssetManagerMockDeviceTest, rendererRunsBlitPassOutsideRenderPassAndResolvesReadbackAfterSlotWait)
 {
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
     TestSurface surface;
-    GE::Renderer renderer(&m_device, &assetManager, &surface);
+    GE::TextureTable textureTable(m_device);
+    GE::Renderer renderer(m_device, surface, textureTable);
     ASSERT_GE(m_commandBufferPools.size(), GE::maxFrameInFlight);
 
-    GE::FrameGraphBuilder builder = renderer.newFrameGraphBuilder();
+    GE::FrameGraphBuilder builder;
     const GE::FrameGraph::TextureRef backBuffer = builder.newTexture(testBackBufferDescriptor());
     builder.setBackBuffer(backBuffer);
 
@@ -622,11 +611,11 @@ TEST_F(AssetManagerMockDeviceTest, rendererRunsBlitPassOutsideRenderPassAndResol
             EXPECT_EQ(future.wait_for(std::chrono::seconds(0)), std::future_status::ready);
         });
 
-    GE::FrameGraph frame1 = makeEmptyFrameGraph(renderer);
+    GE::FrameGraph frame1 = makeEmptyFrameGraph();
     renderer.renderFrame(std::move(frame1));
-    GE::FrameGraph frame2 = makeEmptyFrameGraph(renderer);
+    GE::FrameGraph frame2 = makeEmptyFrameGraph();
     renderer.renderFrame(std::move(frame2));
-    GE::FrameGraph frame3 = makeEmptyFrameGraph(renderer);
+    GE::FrameGraph frame3 = makeEmptyFrameGraph();
     renderer.renderFrame(std::move(frame3));
 
     EXPECT_EQ(future.get(), 0x12345679u);
@@ -634,13 +623,13 @@ TEST_F(AssetManagerMockDeviceTest, rendererRunsBlitPassOutsideRenderPassAndResol
 
 TEST_F(AssetManagerMockDeviceTest, rendererLeavesReadbacksPendingOnSubmitFailureUntilShutdown)
 {
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
     TestSurface surface;
     std::future<uint32_t> future;
 
     {
-        GE::Renderer renderer(&m_device, &assetManager, &surface);
-        GE::FrameGraphBuilder builder = renderer.newFrameGraphBuilder();
+        GE::TextureTable textureTable(m_device);
+        GE::Renderer renderer(m_device, surface, textureTable);
+        GE::FrameGraphBuilder builder;
         const GE::FrameGraph::TextureRef backBuffer = builder.newTexture(testBackBufferDescriptor());
         builder.setBackBuffer(backBuffer);
         const GE::FrameGraph::BufferRef readbackBuffer = builder.newBuffer({
@@ -666,13 +655,13 @@ TEST_F(AssetManagerMockDeviceTest, rendererLeavesReadbacksPendingOnSubmitFailure
 
 TEST_F(AssetManagerMockDeviceTest, rendererDestroysUnresolvedReadbacksOnShutdown)
 {
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
     TestSurface surface;
     std::future<uint32_t> future;
 
     {
-        GE::Renderer renderer(&m_device, &assetManager, &surface);
-        GE::FrameGraphBuilder builder = renderer.newFrameGraphBuilder();
+        GE::TextureTable textureTable(m_device);
+        GE::Renderer renderer(m_device, surface, textureTable);
+        GE::FrameGraphBuilder builder;
         const GE::FrameGraph::TextureRef backBuffer = builder.newTexture(testBackBufferDescriptor());
         builder.setBackBuffer(backBuffer);
         const GE::FrameGraph::BufferRef readbackBuffer = builder.newBuffer({
@@ -751,328 +740,252 @@ std::filesystem::path missingPositionDummyMeshPath()
     return std::filesystem::path(GE_TEST_RESOURCE_DIR) / "triangle_missing_position.gltf";
 }
 
-std::vector<std::byte> readBinaryFile(const std::filesystem::path& path)
+struct AssetTestContext
 {
-    std::ifstream file(path, std::ios::binary);
-    if (!file)
-        throw std::runtime_error("failed to open file: " + path.string());
+    AssetTestContext(gfx::Device& device, GE::ThreadPool& threads)
+        : textures(device)
+        , manager(threads, device, containers, registry, textures)
+    {
+    }
 
-    const std::streamsize size = static_cast<std::streamsize>(std::filesystem::file_size(path));
-    std::vector<std::byte> bytes(static_cast<std::size_t>(size));
-    file.read(reinterpret_cast<char*>(bytes.data()), size); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
-    if (!file)
-        throw std::runtime_error("failed to read file: " + path.string());
-    return bytes;
-}
+    void importGltf(const std::filesystem::path& path)
+    {
+        auto [imported, scene] = GE::GltfImporter(containers, path).extract();
+        registry.insert(std::move(imported));
+    }
 
-GE::AssetLocation<GE::Mesh> meshLocation(const std::filesystem::path& path, std::size_t meshIndex)
+    GE::AssetContainerCache containers;
+    GE::AssetRegistry registry;
+    GE::TextureTable textures;
+    GE::AssetManager manager;
+};
+
+GE::AssetID assetNamed(const GE::AssetRegistry& registry, GE::AssetType type, std::string_view name)
 {
-    return GE::AssetLocation<GE::Mesh>{
-        .containerPath = path,
-        .index = meshIndex
-    };
-}
-
-GE::AssetID materialId(const GE::AssetManager& assets, const std::filesystem::path& path, std::size_t index)
-{
-    return assets.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Material>{path, index}));
-}
-
-TEST_F(AssetManagerMockDeviceTest, locationBackedRegistrationUsesLocationIdentity)
-{
-    const std::filesystem::path meshPath = dummyMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const GE::AssetID meshAssetId = assetManager.registerAsset<GE::Mesh>(meshPath.stem().string(), meshPath, 0);
-    const GE::AssetLocation<gfx::Texture> textureLocation{meshPath, 0};
-    const GE::AssetID embeddedTextureId = assetManager.registerAsset<gfx::Texture>(meshPath.stem().string(), meshPath, 0);
-
-    EXPECT_NE(meshAssetId, embeddedTextureId);
-    EXPECT_TRUE(assetManager.isRegistered(GE::VAssetLocation(textureLocation)));
-    EXPECT_EQ(assetManager.assetId(GE::VAssetLocation(textureLocation)), embeddedTextureId);
-    ASSERT_TRUE(assetManager.assetLocation(embeddedTextureId).has_value());
-    ASSERT_TRUE(std::holds_alternative<GE::AssetLocation<gfx::Texture>>(*assetManager.assetLocation(embeddedTextureId)));
-    EXPECT_EQ(std::get<GE::AssetLocation<gfx::Texture>>(*assetManager.assetLocation(embeddedTextureId)).containerPath, textureLocation.containerPath);
-    EXPECT_EQ(std::get<GE::AssetLocation<gfx::Texture>>(*assetManager.assetLocation(embeddedTextureId)).index, textureLocation.index);
-
-    const GE::AssetID embeddedTextureAgainId = assetManager.registerAsset<gfx::Texture>(meshPath.stem().string(), meshPath, 0);
-    EXPECT_EQ(embeddedTextureAgainId, embeddedTextureId);
-    EXPECT_EQ(assetManager.assetId(GE::VAssetLocation(textureLocation)), embeddedTextureId);
+    const auto& records = registry.records();
+    const auto it = std::ranges::find_if(records, [&](const auto& asset) {
+        return asset.second->type() == type && asset.second->assetName() == name;
+    });
+    if (it == records.end())
+        throw std::runtime_error("asset missing from test fixture: " + std::string(name));
+    return it->first;
 }
 
 TEST_F(AssetManagerMockDeviceTest, pbrImportSeparatesTextureFormatsAndLoadsMaterialInputs)
 {
-    const auto path = std::filesystem::path(GE_TEST_RESOURCE_DIR) / "pbr_triangle.gltf";
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    assetManager.importGltf(path);
-    const GE::AssetLocation<gfx::Texture> colorLocation{path, 0};
-    const GE::AssetLocation<gfx::Texture> dataLocation{path, 0, gfx::PixelFormat::RGBA8_unorm};
-    const auto colorId = assetManager.assetId(GE::VAssetLocation(colorLocation));
-    const auto dataId = assetManager.assetId(GE::VAssetLocation(dataLocation));
-    EXPECT_NE(colorId, dataId);
-    const auto meshId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{path, 0}));
-    EXPECT_THAT(assetManager.assetDependencies(meshId), testing::ElementsAre(materialId(assetManager, path, 0)));
-    EXPECT_THAT(assetManager.assetDependencies(materialId(assetManager, path, 0)), testing::UnorderedElementsAre(colorId, dataId));
-    auto mesh = assetManager.loadAsset<GE::Mesh>(meshId).get();
-    const auto& material = *assetManager.getAsset<GE::Material>(mesh->subMeshes.front().material.id);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    context.importGltf(std::filesystem::path(GE_TEST_RESOURCE_DIR) / "pbr_triangle.gltf");
+    const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
+    GE::AssetHandle<GE::Mesh> mesh(meshId, assets);
+    mesh.completion().get();
+    const auto& material = mesh.ressource().subMeshes.front().material.ressource();
     EXPECT_EQ(material.baseColor, glm::vec4(0.2f, 0.4f, 0.6f, 1.0f));
     EXPECT_FLOAT_EQ(material.metallic, 0.75f);
     EXPECT_FLOAT_EQ(material.roughness, 0.25f);
-    EXPECT_FLOAT_EQ(material.normalScale, 0.5f);
-    EXPECT_EQ(material.baseColorTexture.id, colorId);
-    EXPECT_EQ(material.emissiveTexture.id, colorId);
-    EXPECT_EQ(material.metallicRoughnessTexture.id, dataId);
-    EXPECT_EQ(material.normalTexture.id, dataId);
     EXPECT_EQ(material.emissiveColor, glm::vec3(0.1f, 0.2f, 0.3f));
-    EXPECT_EQ(assetManager.getAsset<gfx::Texture>(colorId)->pixelFormat(), gfx::PixelFormat::RGBA8_sRGB);
-    EXPECT_EQ(assetManager.getAsset<gfx::Texture>(dataId)->pixelFormat(), gfx::PixelFormat::RGBA8_unorm);
-    EXPECT_EQ(assetManager.assetLoadCount(dataId), 2u);
-    mesh.reset();
-    assetManager.unloadAsset(meshId);
-    EXPECT_FALSE(assetManager.isAssetLoaded(colorId));
-    EXPECT_FALSE(assetManager.isAssetLoaded(dataId));
+
+    const auto colorId = material.baseColorTexture.id();
+    const auto dataId = material.normalTexture.id();
+    EXPECT_NE(colorId, dataId);
+    EXPECT_EQ(material.emissiveTexture.id(), colorId);
+    EXPECT_EQ(material.metallicRoughnessTexture.id(), dataId);
+    EXPECT_EQ(material.baseColorTexture.ressource().pixelFormat(), gfx::PixelFormat::RGBA8_sRGB);
+    EXPECT_EQ(material.normalTexture.ressource().pixelFormat(), gfx::PixelFormat::RGBA8_unorm);
+    EXPECT_EQ(assets.refCount(dataId), 2u);
+
+    mesh = {};
+    EXPECT_FALSE(assets.isLoaded(colorId));
+    EXPECT_FALSE(assets.isLoaded(dataId));
 }
 
 TEST_F(AssetManagerMockDeviceTest, pbrImportDefaultsAndBuiltInDefaults)
 {
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    assetManager.importGltf(dummyMeshPath());
-    const auto meshId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{dummyMeshPath(), 0}));
-    const auto imported = assetManager.loadAsset<GE::Mesh>(meshId).get();
-    const auto& material = *assetManager.getAsset<GE::Material>(imported->subMeshes.front().material.id);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    const auto path = dummyMeshPath();
+    context.importGltf(path);
+    const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
+    GE::AssetHandle<GE::Mesh> mesh(meshId, assets);
+    mesh.completion().get();
+    const auto& material = mesh.ressource().subMeshes.front().material.ressource();
     EXPECT_FLOAT_EQ(material.metallic, 1.0f);
     EXPECT_FLOAT_EQ(material.roughness, 1.0f);
-    EXPECT_EQ(material.metallicRoughnessTexture.id, GE::BUILT_IN_WHITE_TEXTURE_ID);
-    EXPECT_EQ(material.normalTexture.id, GE::BUILT_IN_NORMAL_TEXTURE_ID);
-    const auto cube = assetManager.loadAsset<GE::Mesh>(GE::BUILT_IN_CUBE_ID).get();
-    EXPECT_FLOAT_EQ(assetManager.getAsset<GE::Material>(cube->subMeshes.front().material.id)->metallic, 0.0f);
-    EXPECT_FLOAT_EQ(assetManager.getAsset<GE::Material>(cube->subMeshes.front().material.id)->roughness, 1.0f);
-    EXPECT_EQ(assetManager.getAsset<gfx::Texture>(GE::BUILT_IN_NORMAL_TEXTURE_ID)->pixelFormat(), gfx::PixelFormat::RGBA8_unorm);
+    EXPECT_EQ(material.metallicRoughnessTexture.id(), GE::BUILT_IN_WHITE_TEXTURE_ID);
+    EXPECT_EQ(material.normalTexture.id(), GE::BUILT_IN_NORMAL_TEXTURE_ID);
+
+    GE::AssetHandle<GE::Mesh> cube(GE::BUILT_IN_CUBE_ID, assets);
+    cube.completion().get();
+    const auto& defaultMaterial = cube.ressource().subMeshes.front().material.ressource();
+    EXPECT_FLOAT_EQ(defaultMaterial.metallic, 0.0f);
+    EXPECT_FLOAT_EQ(defaultMaterial.roughness, 1.0f);
+    EXPECT_EQ(defaultMaterial.normalTexture.ressource().pixelFormat(), gfx::PixelFormat::RGBA8_unorm);
 }
 
 TEST_F(AssetManagerMockDeviceTest, importGltfRegistersMeshesTexturesAndMeshDependencies)
 {
-    const std::filesystem::path meshPath = dummyMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
+    AssetTestContext context(m_device, m_threadPool);
+    const auto path = dummyMeshPath();
+    context.importGltf(path);
+    const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
+    const auto materialId = assetNamed(context.registry, GE::AssetType::material, "triangle#material0");
+    const auto textureId = assetNamed(context.registry, GE::AssetType::texture, "triangle#texture0");
 
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    assetManager.importGltf(meshPath);
-
-    const GE::AssetLocation<GE::Mesh> meshLocation{meshPath, 0};
-    const GE::AssetLocation<gfx::Texture> textureLocation{meshPath, 0};
-
-    ASSERT_TRUE(assetManager.isRegistered(GE::VAssetLocation(meshLocation)));
-    ASSERT_TRUE(assetManager.isRegistered(GE::VAssetLocation(textureLocation)));
-
-    const GE::AssetID meshAssetId = assetManager.assetId(GE::VAssetLocation(meshLocation));
-    const GE::AssetID textureAssetId = assetManager.assetId(GE::VAssetLocation(textureLocation));
-
-    EXPECT_THAT(assetManager.assetDependencies(meshAssetId), testing::ElementsAre(materialId(assetManager, meshPath, 0)));
-    EXPECT_THAT(assetManager.assetDependencies(materialId(assetManager, meshPath, 0)), testing::UnorderedElementsAre(GE::BUILT_IN_WHITE_TEXTURE_ID, GE::BUILT_IN_NORMAL_TEXTURE_ID, textureAssetId));
-    EXPECT_THAT(assetManager.assetDependencies(textureAssetId) | std::ranges::to<std::vector>(), testing::IsEmpty());
+    EXPECT_THAT(context.registry.get(meshId).dependencies(), testing::ElementsAre(materialId));
+    EXPECT_THAT(context.registry.get(materialId).dependencies(), testing::ElementsAre(
+        textureId, GE::BUILT_IN_WHITE_TEXTURE_ID, GE::BUILT_IN_NORMAL_TEXTURE_ID, GE::BUILT_IN_WHITE_TEXTURE_ID
+    ));
+    EXPECT_EQ(context.registry.get(textureId).dependencyCount(), 0u);
 }
 
 TEST_F(AssetManagerMockDeviceTest, importGltfRegistersSeparateMeshIdsWithSelectedDependencies)
 {
-    const std::filesystem::path meshPath = multiNodeMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    context.importGltf(multiNodeMeshPath());
+    GE::AssetHandle<GE::Mesh> child(assetNamed(context.registry, GE::AssetType::mesh, "child_triangle"), assets);
+    GE::AssetHandle<GE::Mesh> root(assetNamed(context.registry, GE::AssetType::mesh, "root_triangle"), assets);
+    child.completion().get();
+    root.completion().get();
 
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    assetManager.importGltf(meshPath);
-
-    const GE::AssetID childMeshAssetId = assetManager.assetId(GE::VAssetLocation(meshLocation(meshPath, 0)));
-    const GE::AssetID rootMeshAssetId = assetManager.assetId(GE::VAssetLocation(meshLocation(meshPath, 1)));
-    const GE::AssetID firstTextureAssetId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<gfx::Texture>{meshPath, 0}));
-    const GE::AssetID secondTextureAssetId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<gfx::Texture>{meshPath, 1}));
-
-    EXPECT_TRUE(assetManager.isRegistered(GE::VAssetLocation(meshLocation(meshPath, 0))));
-    EXPECT_TRUE(assetManager.isRegistered(GE::VAssetLocation(meshLocation(meshPath, 1))));
-    EXPECT_THAT(assetManager.assetDependencies(childMeshAssetId), testing::ElementsAre(materialId(assetManager, meshPath, 0)));
-    EXPECT_THAT(assetManager.assetDependencies(materialId(assetManager, meshPath, 0)), testing::UnorderedElementsAre(GE::BUILT_IN_WHITE_TEXTURE_ID, GE::BUILT_IN_NORMAL_TEXTURE_ID, firstTextureAssetId));
-    EXPECT_THAT(assetManager.assetDependencies(rootMeshAssetId), testing::ElementsAre(materialId(assetManager, meshPath, 1)));
-    EXPECT_THAT(assetManager.assetDependencies(materialId(assetManager, meshPath, 1)), testing::UnorderedElementsAre(GE::BUILT_IN_WHITE_TEXTURE_ID, GE::BUILT_IN_NORMAL_TEXTURE_ID, secondTextureAssetId));
-
-    const std::shared_ptr<GE::Mesh> childMesh = assetManager.loadAsset<GE::Mesh>(childMeshAssetId).get();
-    const std::shared_ptr<GE::Mesh> rootMesh = assetManager.loadAsset<GE::Mesh>(rootMeshAssetId).get();
-    ASSERT_NE(childMesh, nullptr);
-    ASSERT_NE(rootMesh, nullptr);
-    ASSERT_EQ(childMesh->subMeshes.size(), 1u);
-    ASSERT_EQ(rootMesh->subMeshes.size(), 1u);
-    EXPECT_EQ(childMesh->subMeshes.front().name, "child_triangle0");
-    EXPECT_EQ(rootMesh->subMeshes.front().name, "root_triangle0");
+    ASSERT_EQ(child.ressource().subMeshes.size(), 1u);
+    ASSERT_EQ(root.ressource().subMeshes.size(), 1u);
+    const auto& childSubmesh = child.ressource().subMeshes.front();
+    const auto& rootSubmesh = root.ressource().subMeshes.front();
+    EXPECT_EQ(childSubmesh.name, "child_triangle0");
+    EXPECT_EQ(rootSubmesh.name, "root_triangle0");
+    EXPECT_NE(childSubmesh.material.id(), rootSubmesh.material.id());
+    EXPECT_NE(childSubmesh.material.ressource().baseColorTexture.id(), rootSubmesh.material.ressource().baseColorTexture.id());
 }
 
 TEST_F(AssetManagerMockDeviceTest, meshLoaderCreatesOneSubMeshPerGltfPrimitive)
 {
-    const std::filesystem::path meshPath = multiPrimitiveMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    assetManager.importGltf(meshPath);
-    const GE::AssetID meshAssetId = assetManager.assetId(GE::VAssetLocation(meshLocation(meshPath, 0)));
-    const GE::AssetID firstTextureAssetId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<gfx::Texture>{meshPath, 0}));
-    const GE::AssetID secondTextureAssetId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<gfx::Texture>{meshPath, 1}));
-
-    EXPECT_THAT(assetManager.assetDependencies(meshAssetId), testing::UnorderedElementsAre(materialId(assetManager, meshPath, 0), materialId(assetManager, meshPath, 1)));
-    EXPECT_THAT(assetManager.assetDependencies(materialId(assetManager, meshPath, 0)), testing::UnorderedElementsAre(GE::BUILT_IN_WHITE_TEXTURE_ID, GE::BUILT_IN_NORMAL_TEXTURE_ID, firstTextureAssetId));
-    EXPECT_THAT(assetManager.assetDependencies(materialId(assetManager, meshPath, 1)), testing::UnorderedElementsAre(GE::BUILT_IN_WHITE_TEXTURE_ID, GE::BUILT_IN_NORMAL_TEXTURE_ID, secondTextureAssetId));
-
-    const std::shared_ptr<GE::Mesh> mesh = assetManager.loadAsset<GE::Mesh>(meshAssetId).get();
-    ASSERT_NE(mesh, nullptr);
-    ASSERT_EQ(mesh->subMeshes.size(), 2u);
-    EXPECT_EQ(mesh->subMeshes[0].name, "two_primitives0");
-    EXPECT_EQ(mesh->subMeshes[1].name, "two_primitives1");
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    context.importGltf(multiPrimitiveMeshPath());
+    const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "two_primitives");
+    GE::AssetHandle<GE::Mesh> mesh(meshId, assets);
+    mesh.completion().get();
+    const auto& subMeshes = mesh.ressource().subMeshes;
+    ASSERT_EQ(subMeshes.size(), 2u);
+    EXPECT_EQ(subMeshes[0].name, "two_primitives0");
+    EXPECT_EQ(subMeshes[1].name, "two_primitives1");
+    EXPECT_NE(subMeshes[0].material.id(), subMeshes[1].material.id());
 }
 
-TEST_F(AssetManagerMockDeviceTest, importGltfReportsOneContainerPathForAllAssetsInTheFile)
+TEST_F(AssetManagerMockDeviceTest, containerCacheReusesLiveSourceContainer)
 {
-    const std::filesystem::path meshPath = dummyMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    assetManager.importGltf(meshPath);
-
-    EXPECT_THAT(assetManager.assetContainerPaths(), testing::ElementsAre(meshPath));
+    GE::AssetContainerCache containers;
+    const auto path = multiNodeMeshPath();
+    const auto first = containers.acquire<GE::GltfAssetContainer>(path);
+    const auto second = containers.acquire<GE::GltfAssetContainer>(path);
+    EXPECT_EQ(first, second);
 }
 
 TEST_F(AssetManagerMockDeviceTest, importGltfMeshLoadAlsoLoadsRegisteredTextureDependencies)
 {
-    const std::filesystem::path meshPath = dummyMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    assetManager.importGltf(meshPath);
-
-    const GE::AssetID meshAssetId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{meshPath, 0}));
-    const GE::AssetID textureAssetId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<gfx::Texture>{meshPath, 0}));
-
-    ASSERT_NE(assetManager.loadAsset<GE::Mesh>(meshAssetId).get(), nullptr);
-    EXPECT_TRUE(assetManager.isAssetLoaded(meshAssetId));
-    EXPECT_TRUE(assetManager.isAssetLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
-    EXPECT_TRUE(assetManager.isAssetLoaded(textureAssetId));
-    EXPECT_EQ(assetManager.assetLoadCount(meshAssetId), 1u);
-    EXPECT_EQ(assetManager.assetLoadCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 2u);
-    EXPECT_EQ(assetManager.assetLoadCount(textureAssetId), 1u);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    const auto path = dummyMeshPath();
+    context.importGltf(path);
+    const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
+    GE::AssetHandle<GE::Mesh> mesh(meshId, assets);
+    mesh.completion().get();
+    const auto textureId = assetNamed(context.registry, GE::AssetType::texture, "triangle#texture0");
+    EXPECT_TRUE(assets.isLoaded(meshId));
+    EXPECT_TRUE(assets.isLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
+    EXPECT_TRUE(assets.isLoaded(textureId));
+    EXPECT_EQ(assets.refCount(meshId), 1u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 2u);
+    EXPECT_EQ(assets.refCount(textureId), 1u);
 }
 
 TEST_F(AssetManagerMockDeviceTest, importGltfMeshWithoutMaterialDependsOnDefaultMaterial)
 {
-    const std::filesystem::path meshPath = transformedDummyMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    assetManager.importGltf(meshPath);
-
-    const GE::AssetID meshAssetId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{meshPath, 0}));
-
-    EXPECT_THAT(assetManager.assetDependencies(meshAssetId), testing::ElementsAre(GE::BUILT_IN_DEFAULT_MATERIAL_ID));
-    EXPECT_THAT(assetManager.assetDependencies(GE::BUILT_IN_DEFAULT_MATERIAL_ID), testing::UnorderedElementsAre(GE::BUILT_IN_WHITE_TEXTURE_ID, GE::BUILT_IN_NORMAL_TEXTURE_ID));
-
-    ASSERT_NE(assetManager.loadAsset<GE::Mesh>(meshAssetId).get(), nullptr);
-    EXPECT_TRUE(assetManager.isAssetLoaded(meshAssetId));
-    EXPECT_TRUE(assetManager.isAssetLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
-    EXPECT_EQ(assetManager.assetLoadCount(meshAssetId), 1u);
-    EXPECT_EQ(assetManager.assetLoadCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 3u);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    context.importGltf(transformedDummyMeshPath());
+    const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
+    EXPECT_THAT(context.registry.get(meshId).dependencies(), testing::ElementsAre(GE::BUILT_IN_DEFAULT_MATERIAL_ID));
+    GE::AssetHandle<GE::Mesh> mesh(meshId, assets);
+    mesh.completion().get();
+    EXPECT_EQ(mesh.ressource().subMeshes.front().material.id(), GE::BUILT_IN_DEFAULT_MATERIAL_ID);
+    EXPECT_TRUE(assets.isLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 3u);
 }
 
 TEST_F(AssetManagerMockDeviceTest, loadingImportedMeshTwiceKeepsTextureDependenciesReferencedAfterOneUnload)
 {
-    const std::filesystem::path meshPath = dummyMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    assetManager.importGltf(meshPath);
-
-    const GE::AssetID meshAssetId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{meshPath, 0}));
-    const GE::AssetID textureAssetId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<gfx::Texture>{meshPath, 0}));
-
-    ASSERT_NE(assetManager.loadAsset<GE::Mesh>(meshAssetId).get(), nullptr);
-    ASSERT_NE(assetManager.loadAsset<GE::Mesh>(meshAssetId).get(), nullptr);
-
-    EXPECT_TRUE(assetManager.isAssetLoaded(meshAssetId));
-    EXPECT_TRUE(assetManager.isAssetLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
-    EXPECT_TRUE(assetManager.isAssetLoaded(textureAssetId));
-    EXPECT_EQ(assetManager.assetLoadCount(meshAssetId), 2u);
-    EXPECT_EQ(assetManager.assetLoadCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 2u);
-    EXPECT_EQ(assetManager.assetLoadCount(textureAssetId), 1u);
-
-    assetManager.unloadAsset(meshAssetId);
-
-    EXPECT_TRUE(assetManager.isAssetLoaded(meshAssetId));
-    EXPECT_TRUE(assetManager.isAssetLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
-    EXPECT_TRUE(assetManager.isAssetLoaded(textureAssetId));
-    EXPECT_EQ(assetManager.assetLoadCount(meshAssetId), 1u);
-    EXPECT_EQ(assetManager.assetLoadCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 2u);
-    EXPECT_EQ(assetManager.assetLoadCount(textureAssetId), 1u);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    const auto path = dummyMeshPath();
+    context.importGltf(path);
+    const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
+    GE::AssetHandle<GE::Mesh> mesh(meshId, assets);
+    mesh.completion().get();
+    auto second = mesh;
+    const auto textureId = assetNamed(context.registry, GE::AssetType::texture, "triangle#texture0");
+    EXPECT_EQ(assets.refCount(meshId), 2u);
+    EXPECT_EQ(assets.refCount(textureId), 1u);
+    mesh = {};
+    EXPECT_TRUE(assets.isLoaded(meshId));
+    EXPECT_TRUE(assets.isLoaded(textureId));
+    EXPECT_EQ(assets.refCount(meshId), 1u);
+    EXPECT_EQ(assets.refCount(textureId), 1u);
 }
 
 TEST_F(AssetManagerMockDeviceTest, unloadingImportedMeshAlsoUnloadsItsTextureDependencies)
 {
-    const std::filesystem::path meshPath = dummyMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    const auto path = dummyMeshPath();
+    context.importGltf(path);
+    const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
+    GE::AssetHandle<GE::Mesh> mesh(meshId, assets);
+    mesh.completion().get();
+    const auto textureId = assetNamed(context.registry, GE::AssetType::texture, "triangle#texture0");
+    ASSERT_TRUE(assets.isLoaded(textureId));
 
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    assetManager.importGltf(meshPath);
+    mesh = {};
 
-    const GE::AssetID meshAssetId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{meshPath, 0}));
-    const GE::AssetID textureAssetId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<gfx::Texture>{meshPath, 0}));
-
-    ASSERT_NE(assetManager.loadAsset<GE::Mesh>(meshAssetId).get(), nullptr);
-    ASSERT_TRUE(assetManager.isAssetLoaded(meshAssetId));
-    ASSERT_TRUE(assetManager.isAssetLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
-    ASSERT_TRUE(assetManager.isAssetLoaded(textureAssetId));
-    ASSERT_EQ(assetManager.assetLoadCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 2u);
-    ASSERT_EQ(assetManager.assetLoadCount(textureAssetId), 1u);
-
-    assetManager.unloadAsset(meshAssetId);
-
-    EXPECT_FALSE(assetManager.isAssetLoaded(meshAssetId));
-    EXPECT_FALSE(assetManager.isAssetLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
-    EXPECT_FALSE(assetManager.isAssetLoaded(textureAssetId));
-    EXPECT_EQ(assetManager.assetLoadCount(meshAssetId), 0u);
-    EXPECT_EQ(assetManager.assetLoadCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 0u);
-    EXPECT_EQ(assetManager.assetLoadCount(textureAssetId), 0u);
+    EXPECT_FALSE(assets.isLoaded(meshId));
+    EXPECT_FALSE(assets.isLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
+    EXPECT_FALSE(assets.isLoaded(textureId));
+    EXPECT_EQ(assets.refCount(meshId), 0u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 0u);
+    EXPECT_EQ(assets.refCount(textureId), 0u);
 }
 
 TEST_F(AssetManagerMockDeviceTest, reportsTextureLoadedStateAndMetadata)
 {
-    const std::filesystem::path texturePath = dummyTexturePath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(texturePath));
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    const auto textureId = context.registry.registerAsset("dummy_texture", GE::FileTextureSource{
+        .path = dummyTexturePath(), .pixelFormat = gfx::PixelFormat::RGBA8_sRGB
+    });
+    const auto& record = context.registry.get(textureId);
+    EXPECT_EQ(record.type(), GE::AssetType::texture);
+    EXPECT_EQ(record.assetName(), "dummy_texture");
+    EXPECT_FALSE(assets.isLoaded(textureId));
+    EXPECT_EQ(assets.refCount(textureId), 0u);
 
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const GE::AssetID assetId = assetManager.registerAsset<gfx::Texture>(texturePath.stem().string(), texturePath);
+    auto texture = GE::AssetHandle<gfx::Texture>(textureId, assets);
+    texture.completion().get();
+    EXPECT_TRUE(assets.isLoaded(textureId));
+    EXPECT_EQ(assets.refCount(textureId), 1u);
 
-    EXPECT_NE(assetId, GE::BUILT_IN_CUBE_ID);
-    EXPECT_TRUE(assetManager.isValidAssetId(assetId));
-    EXPECT_TRUE(assetManager.assetTypeIs<gfx::Texture>(assetId));
-    EXPECT_FALSE(assetManager.isAssetLoaded(assetId));
-    EXPECT_EQ(assetManager.assetLoadCount(assetId), 0u);
-    EXPECT_EQ(assetManager.assetName(assetId), "dummy_texture");
-    ASSERT_TRUE(assetManager.assetLocation(assetId).has_value());
-    ASSERT_TRUE(std::holds_alternative<GE::AssetLocation<gfx::Texture>>(*assetManager.assetLocation(assetId)));
-    EXPECT_EQ(std::get<GE::AssetLocation<gfx::Texture>>(*assetManager.assetLocation(assetId)).containerPath, texturePath);
-    EXPECT_EQ(std::get<GE::AssetLocation<gfx::Texture>>(*assetManager.assetLocation(assetId)).index, 0u);
-
-    const std::shared_ptr<gfx::Texture> texture = assetManager.loadAsset<gfx::Texture>(assetId).get();
-    ASSERT_NE(texture, nullptr);
-    EXPECT_TRUE(assetManager.isAssetLoaded(assetId));
-    EXPECT_EQ(assetManager.assetLoadCount(assetId), 1u);
-    EXPECT_EQ(assetManager.getAsset<gfx::Texture>(assetId), texture);
-
-    assetManager.unloadAsset(assetId);
-    EXPECT_FALSE(assetManager.isAssetLoaded(assetId));
-    EXPECT_EQ(assetManager.assetLoadCount(assetId), 0u);
+    texture = {};
+    EXPECT_FALSE(assets.isLoaded(textureId));
+    EXPECT_EQ(assets.refCount(textureId), 0u);
 }
 
 TEST_F(AssetManagerMockDeviceTest, createsTextureParameterBlockTable)
 {
     EXPECT_CALL(*m_textureParameterBlock, setBinding(0u, testing::An<const std::shared_ptr<gfx::Sampler>&>()));
 
-    const std::shared_ptr<GE::TextureTable> textureTable = makeTextureTable();
+    const GE::TextureTable textureTable(m_device);
 
-    ASSERT_NE(textureTable, nullptr);
-    const std::shared_ptr<gfx::ParameterBlockLayout> layout = m_textureParameterBlockLayout;
+    const std::shared_ptr<gfx::ParameterBlockLayout> layout = textureTable.layout();
     ASSERT_NE(layout, nullptr);
     ASSERT_EQ(layout->bindings().size(), 2u);
     EXPECT_EQ(layout->bindings().at(0).type, gfx::BindingType::sampler);
@@ -1093,376 +1006,152 @@ TEST_F(AssetManagerMockDeviceTest, createsTextureParameterBlockTable)
     );
 }
 
-TEST_F(AssetManagerMockDeviceTest, loadingTextureAssignsTextureTableIndex)
+TEST_F(AssetManagerMockDeviceTest, textureTableReusesSlotsAfterClearingTheirBindings)
 {
-    const std::filesystem::path texturePath = dummyTexturePath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(texturePath));
+    GE::TextureTable textureTable(m_device);
+    auto descriptor = testBackBufferDescriptor();
+    descriptor.usages = gfx::TextureUsage::shaderRead;
+    const std::shared_ptr<gfx::Texture> texture = m_device.newTexture(descriptor);
+    const std::shared_ptr<gfx::Texture> replacement = m_device.newTexture(descriptor);
 
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const GE::AssetID assetId = assetManager.registerAsset<gfx::Texture>(texturePath.stem().string(), texturePath);
-    const std::shared_ptr<GE::TextureTable> textureTable = attachTextureTable(assetManager);
+    testing::InSequence sequence;
+    EXPECT_CALL(*m_textureParameterBlock, setBinding(1u, 0u, texture));
+    EXPECT_CALL(*m_textureParameterBlock, setBinding(1u, 1u, replacement));
+    EXPECT_CALL(*m_textureParameterBlock, clearBinding(1u, 0u));
+    EXPECT_CALL(*m_textureParameterBlock, setBinding(1u, 0u, replacement));
 
-    uint32_t boundIndex = std::numeric_limits<uint32_t>::max();
-    std::shared_ptr<gfx::Texture> boundTexture;
-    EXPECT_CALL(*m_textureParameterBlock, setBinding(1u, testing::_, testing::An<const std::shared_ptr<gfx::Texture>&>()))
-        .WillOnce([&](uint32_t, uint32_t textureIndex, const std::shared_ptr<gfx::Texture>& texture) {
-            boundIndex = textureIndex;
-            boundTexture = texture;
-        });
-
-    const std::shared_ptr<gfx::Texture> texture = assetManager.loadAsset<gfx::Texture>(assetId).get();
-
-    ASSERT_NE(texture, nullptr);
-    EXPECT_EQ(boundTexture, texture);
-    EXPECT_EQ(textureTable->textureIndex(assetId), boundIndex);
-
-    assetManager.unloadAsset(assetId);
-}
-
-TEST_F(AssetManagerMockDeviceTest, unloadingTextureClearsTextureTableIndex)
-{
-    const std::filesystem::path texturePath = dummyTexturePath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(texturePath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const GE::AssetID assetId = assetManager.registerAsset<gfx::Texture>(texturePath.stem().string(), texturePath);
-    const std::shared_ptr<GE::TextureTable> textureTable = attachTextureTable(assetManager);
-
-    uint32_t boundIndex = std::numeric_limits<uint32_t>::max();
-    EXPECT_CALL(*m_textureParameterBlock, setBinding(1u, testing::_, testing::An<const std::shared_ptr<gfx::Texture>&>()))
-        .WillOnce([&](uint32_t, uint32_t textureIndex, const std::shared_ptr<gfx::Texture>&) {
-            boundIndex = textureIndex;
-        });
-
-    ASSERT_NE(assetManager.loadAsset<gfx::Texture>(assetId).get(), nullptr);
-    ASSERT_EQ(textureTable->textureIndex(assetId), boundIndex);
-
-    EXPECT_CALL(*m_textureParameterBlock, clearBinding(1u, boundIndex));
-    assetManager.unloadAsset(assetId);
-
-    #ifndef NDEBUG
-    EXPECT_DEATH({
-        [[maybe_unused]] const uint32_t textureIndex = textureTable->textureIndex(assetId);
-    }, "");
-    #endif
-}
-
-TEST_F(AssetManagerMockDeviceTest, failedTextureLoadCanUnloadWithoutClearingTextureTableIndex)
-{
-    const std::array<std::byte, 4> invalidBytes = {
-        std::byte{1}, std::byte{2}, std::byte{3}, std::byte{4}
-    };
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const std::shared_ptr<GE::TextureTable> textureTable = attachTextureTable(assetManager);
-    const GE::AssetID assetId = assetManager.registerAsset<gfx::Texture>(
-        std::nullopt,
-        "invalid_texture",
-        std::nullopt,
-        std::array<GE::AssetID, 0>{},
-        GE::AssetLoader<gfx::Texture>(&m_device, &assetManager, std::span<const std::byte>(invalidBytes))
-    );
-
-    EXPECT_ANY_THROW(static_cast<void>(assetManager.loadAsset<gfx::Texture>(assetId).get()));
-    EXPECT_CALL(*m_textureParameterBlock, clearBinding(testing::_, testing::_)).Times(0);
-    assetManager.unloadAsset(assetId);
-}
-
-TEST_F(AssetManagerMockDeviceTest, attachingTextureTableFillsAlreadyLoadedTextures)
-{
-    const std::filesystem::path texturePath = dummyTexturePath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(texturePath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const GE::AssetID assetId = assetManager.registerAsset<gfx::Texture>(texturePath.stem().string(), texturePath);
-
-    const std::shared_ptr<gfx::Texture> texture = assetManager.loadAsset<gfx::Texture>(assetId).get();
-    ASSERT_NE(texture, nullptr);
-
-    const std::shared_ptr<GE::TextureTable> textureTable = makeTextureTable();
-    uint32_t boundIndex = std::numeric_limits<uint32_t>::max();
-    std::shared_ptr<gfx::Texture> boundTexture;
-    EXPECT_CALL(*m_textureParameterBlock, setBinding(1u, testing::_, testing::An<const std::shared_ptr<gfx::Texture>&>()))
-        .WillOnce([&](uint32_t, uint32_t textureIndex, const std::shared_ptr<gfx::Texture>& bound) {
-            boundIndex = textureIndex;
-            boundTexture = bound;
-        });
-
-    assetManager.attachTextureTable(textureTable);
-
-    EXPECT_EQ(boundTexture, texture);
-    EXPECT_EQ(textureTable->textureIndex(assetId), boundIndex);
-
-    assetManager.unloadAsset(assetId);
-}
-
-TEST_F(AssetManagerMockDeviceTest, expiredTextureTableIsNotWrittenAfterTextureLoad)
-{
-    const std::filesystem::path texturePath = dummyTexturePath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(texturePath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const GE::AssetID assetId = assetManager.registerAsset<gfx::Texture>(texturePath.stem().string(), texturePath);
-
-    {
-        const std::shared_ptr<GE::TextureTable> textureTable = attachTextureTable(assetManager);
-        ASSERT_NE(textureTable, nullptr);
-    }
-
-    EXPECT_CALL(*m_textureParameterBlock, setBinding(1u, testing::_, testing::An<const std::shared_ptr<gfx::Texture>&>()))
-        .Times(0);
-    EXPECT_CALL(*m_textureParameterBlock, clearBinding(testing::_, testing::_)).Times(0);
-
-    ASSERT_NE(assetManager.loadAsset<gfx::Texture>(assetId).get(), nullptr);
-    assetManager.unloadAsset(assetId);
-}
-
-TEST_F(AssetManagerMockDeviceTest, reloadingTextureCanReuseFreedTextureTableIndex)
-{
-    const std::filesystem::path texturePath = dummyTexturePath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(texturePath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const GE::AssetID assetId = assetManager.registerAsset<gfx::Texture>(texturePath.stem().string(), texturePath);
-    const std::shared_ptr<GE::TextureTable> textureTable = attachTextureTable(assetManager);
-
-    std::vector<uint32_t> boundIndices;
-    EXPECT_CALL(*m_textureParameterBlock, setBinding(1u, testing::_, testing::An<const std::shared_ptr<gfx::Texture>&>()))
-        .Times(2)
-        .WillRepeatedly([&](uint32_t, uint32_t textureIndex, const std::shared_ptr<gfx::Texture>&) {
-            boundIndices.push_back(textureIndex);
-        });
-
-    ASSERT_NE(assetManager.loadAsset<gfx::Texture>(assetId).get(), nullptr);
-    ASSERT_EQ(boundIndices.size(), 1u);
-    const uint32_t firstIndex = boundIndices.at(0);
-
-    EXPECT_CALL(*m_textureParameterBlock, clearBinding(1u, firstIndex)).RetiresOnSaturation();
-    assetManager.unloadAsset(assetId);
-
-    ASSERT_NE(assetManager.loadAsset<gfx::Texture>(assetId).get(), nullptr);
-    ASSERT_EQ(boundIndices.size(), 2u);
-    EXPECT_EQ(boundIndices.at(1), firstIndex);
-}
-
-TEST_F(AssetManagerMockDeviceTest, loadedTexturesUseDifferentTextureTableIndices)
-{
-    const std::array<std::byte, 8> rgbaBytes = {
-        std::byte{255}, std::byte{0}, std::byte{0}, std::byte{255},
-        std::byte{0}, std::byte{255}, std::byte{0}, std::byte{255}
-    };
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const std::shared_ptr<GE::TextureTable> textureTable = attachTextureTable(assetManager);
-    const GE::AssetID firstId = assetManager.registerAsset<gfx::Texture>(
-        std::nullopt,
-        "first_texture",
-        std::nullopt,
-        std::array<GE::AssetID, 0>{},
-        GE::AssetLoader<gfx::Texture>(&m_device, &assetManager, rgbaBytes.data(), 2, 1)
-    );
-    const GE::AssetID secondId = assetManager.registerAsset<gfx::Texture>(
-        std::nullopt,
-        "second_texture",
-        std::nullopt,
-        std::array<GE::AssetID, 0>{},
-        GE::AssetLoader<gfx::Texture>(&m_device, &assetManager, rgbaBytes.data(), 2, 1)
-    );
-
-    EXPECT_CALL(*m_textureParameterBlock, setBinding(1u, testing::_, testing::An<const std::shared_ptr<gfx::Texture>&>()))
-        .Times(2);
-
-    ASSERT_NE(assetManager.loadAsset<gfx::Texture>(firstId).get(), nullptr);
-    ASSERT_NE(assetManager.loadAsset<gfx::Texture>(secondId).get(), nullptr);
-
-    EXPECT_NE(textureTable->textureIndex(firstId), textureTable->textureIndex(secondId));
-
-    assetManager.unloadAsset(secondId);
-    assetManager.unloadAsset(firstId);
+    const uint32_t slot = textureTable.addTexture(texture);
+    EXPECT_NE(textureTable.addTexture(replacement), slot);
+    textureTable.removeTexture(slot);
+    EXPECT_EQ(textureTable.addTexture(replacement), slot);
 }
 
 TEST_F(AssetManagerMockDeviceTest, reportsAssetIdsAndTypesForDebugInspection)
 {
-    const std::filesystem::path texturePath = dummyTexturePath();
-    const std::filesystem::path meshPath = dummyMeshPath();
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const GE::AssetID textureAssetId = assetManager.registerAsset<gfx::Texture>(texturePath.stem().string(), texturePath);
-    const GE::AssetID meshAssetId = assetManager.registerAsset<GE::Mesh>(meshPath.stem().string(), meshPath);
-
-    EXPECT_THAT(assetManager.assetIds(), testing::UnorderedElementsAre(GE::BUILT_IN_CUBE_ID, GE::BUILT_IN_WHITE_TEXTURE_ID, GE::BUILT_IN_NORMAL_TEXTURE_ID, GE::BUILT_IN_DEFAULT_MATERIAL_ID, textureAssetId, meshAssetId));
-    EXPECT_TRUE(assetManager.assetTypeIs<GE::Mesh>(GE::BUILT_IN_CUBE_ID));
-    EXPECT_TRUE(assetManager.assetTypeIs<gfx::Texture>(GE::BUILT_IN_WHITE_TEXTURE_ID));
-    EXPECT_TRUE(assetManager.assetTypeIs<gfx::Texture>(textureAssetId));
-    EXPECT_TRUE(assetManager.assetTypeIs<GE::Mesh>(meshAssetId));
-    EXPECT_TRUE(assetManager.isRegistered(GE::VAssetLocation(GE::AssetLocation<gfx::Texture>{texturePath, 0})));
-    EXPECT_TRUE(assetManager.isRegistered(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{meshPath, 0})));
-    EXPECT_EQ(assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<gfx::Texture>{texturePath, 0})), textureAssetId);
-    EXPECT_EQ(assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{meshPath, 0})), meshAssetId);
-}
-
-TEST_F(AssetManagerMockDeviceTest, importGltfTwiceIsNoOpAndKeepsAssetIdsAndDependenciesStable)
-{
-    const std::filesystem::path meshPath = dummyMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const GE::VAssetLocation meshLocation = GE::AssetLocation<GE::Mesh>{meshPath, 0};
-    const GE::VAssetLocation textureLocation = GE::AssetLocation<gfx::Texture>{meshPath, 0};
-
-    assetManager.importGltf(meshPath);
-
-    const GE::AssetID firstMeshAssetId = assetManager.assetId(meshLocation);
-    const GE::AssetID firstTextureAssetId = assetManager.assetId(textureLocation);
-    const std::vector<GE::AssetID> firstDependencies = assetManager.assetDependencies(firstMeshAssetId) | std::ranges::to<std::vector>();
-    const std::vector<GE::AssetID> firstAssetIds = assetManager.assetIds() | std::ranges::to<std::vector>();
-
-    assetManager.importGltf(meshPath);
-
-    EXPECT_EQ(assetManager.assetId(meshLocation), firstMeshAssetId);
-    EXPECT_EQ(assetManager.assetId(textureLocation), firstTextureAssetId);
-    EXPECT_THAT(assetManager.assetDependencies(firstMeshAssetId) | std::ranges::to<std::vector>(), testing::ElementsAreArray(firstDependencies));
-    EXPECT_THAT(assetManager.assetIds(), testing::ElementsAreArray(firstAssetIds));
-}
-
-TEST_F(AssetManagerMockDeviceTest, registeringTheSamePathTwiceKeepsTheFirstAssetId)
-{
-    const std::filesystem::path texturePath = dummyTexturePath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(texturePath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const GE::AssetID firstId = assetManager.registerAsset<gfx::Texture>(texturePath.stem().string(), texturePath);
-    const GE::AssetID secondId = assetManager.registerAsset<gfx::Texture>(texturePath.stem().string(), texturePath);
-
-    EXPECT_EQ(secondId, firstId);
-    EXPECT_EQ(assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<gfx::Texture>{texturePath, 0})), firstId);
+    AssetTestContext context(m_device, m_threadPool);
+    const auto textureId = context.registry.registerAsset("dummy_texture", GE::FileTextureSource{
+        .path = dummyTexturePath(), .pixelFormat = gfx::PixelFormat::RGBA8_sRGB
+    });
+    EXPECT_EQ(context.registry.records().size(), 5u);
+    EXPECT_EQ(context.registry.get(GE::BUILT_IN_CUBE_ID).type(), GE::AssetType::mesh);
+    EXPECT_EQ(context.registry.get(GE::BUILT_IN_WHITE_TEXTURE_ID).type(), GE::AssetType::texture);
+    EXPECT_EQ(context.registry.get(GE::BUILT_IN_NORMAL_TEXTURE_ID).type(), GE::AssetType::texture);
+    EXPECT_EQ(context.registry.get(GE::BUILT_IN_DEFAULT_MATERIAL_ID).type(), GE::AssetType::material);
+    EXPECT_EQ(context.registry.get(textureId).type(), GE::AssetType::texture);
 }
 
 TEST_F(AssetManagerMockDeviceTest, explicitAssetIdsArePreserved)
 {
-    const std::filesystem::path texturePath = dummyTexturePath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(texturePath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const GE::AssetID explicitId = 42;
-    const std::filesystem::path meshPath = dummyMeshPath();
-    const GE::AssetID registeredId = assetManager.registerAsset(
-        explicitId,
-        texturePath.stem().string(),
-        GE::VAssetLocation(GE::AssetLocation<gfx::Texture>{texturePath, 0}),
-        std::array<GE::AssetID, 0>{}
-    );
-    const GE::AssetID autoAssignedMeshId = assetManager.registerAsset<GE::Mesh>(meshPath.stem().string(), meshPath);
-
-    EXPECT_EQ(registeredId, explicitId);
-    EXPECT_NE(autoAssignedMeshId, explicitId);
-    EXPECT_TRUE(assetManager.isValidAssetId(explicitId));
-    ASSERT_TRUE(assetManager.assetLocation(explicitId).has_value());
-    ASSERT_TRUE(std::holds_alternative<GE::AssetLocation<gfx::Texture>>(*assetManager.assetLocation(explicitId)));
-    EXPECT_EQ(std::get<GE::AssetLocation<gfx::Texture>>(*assetManager.assetLocation(explicitId)).containerPath, texturePath);
+    AssetTestContext context(m_device, m_threadPool);
+    const auto explicitId = *GE::AssetID::from_string("00000000-0000-4000-8000-000000000042");
+    context.registry.registerAsset(explicitId, "explicit_texture", GE::FileTextureSource{
+        .path = dummyTexturePath(), .pixelFormat = gfx::PixelFormat::RGBA8_sRGB
+    });
+    const auto& record = context.registry.get(explicitId);
+    EXPECT_EQ(record.type(), GE::AssetType::texture);
+    EXPECT_EQ(record.assetName(), "explicit_texture");
 }
 
-TEST_F(AssetManagerMockDeviceTest, loaderBackedAssetRegistrationPreservesExplicitNameAndHasNoPath)
+TEST(AssetRegistryTest, meshSourcePreservesOrderedAndRepeatedMaterialIDs)
 {
-    const std::array<std::byte, 8> rgbaBytes = {
-        std::byte{0xff}, std::byte{0x00}, std::byte{0x00}, std::byte{0xff},
-        std::byte{0x00}, std::byte{0xff}, std::byte{0x00}, std::byte{0xff}
+    GE::AssetRegistry registry;
+    const auto otherMaterial = uuids::uuid_system_generator{}();
+    const std::vector materials{
+        GE::BUILT_IN_DEFAULT_MATERIAL_ID, otherMaterial, GE::BUILT_IN_DEFAULT_MATERIAL_ID
     };
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    constexpr GE::AssetID explicitId = 73;
-    const GE::AssetID assetId = assetManager.registerAsset<gfx::Texture>(
-        explicitId,
-        "generated_texture",
-        std::optional<GE::AssetLocation<gfx::Texture>>{},
-        std::array<GE::AssetID, 0>{},
-        GE::AssetLoader<gfx::Texture>(&m_device, &assetManager, rgbaBytes.data(), 2, 1)
-    );
-
-    EXPECT_EQ(assetId, explicitId);
-    EXPECT_TRUE(assetManager.isValidAssetId(assetId));
-    EXPECT_TRUE(assetManager.assetTypeIs<gfx::Texture>(assetId));
-    EXPECT_EQ(assetManager.assetName(assetId), "generated_texture");
-    EXPECT_FALSE(assetManager.assetLocation(assetId).has_value());
-
-    const std::shared_ptr<gfx::Texture> texture = assetManager.loadAsset<gfx::Texture>(assetId).get();
-    ASSERT_NE(texture, nullptr);
-    EXPECT_EQ(texture->width(), 2u);
-    EXPECT_EQ(texture->height(), 1u);
-
-    assetManager.unloadAsset(assetId);
-}
-
-TEST_F(AssetManagerMockDeviceTest, loaderBackedAssetRegistrationAutoAssignedIdsRemainUnique)
-{
-    const std::array<std::byte, 8> rgbaBytes = {
-        std::byte{0xff}, std::byte{0x00}, std::byte{0x00}, std::byte{0xff},
-        std::byte{0x00}, std::byte{0xff}, std::byte{0x00}, std::byte{0xff}
-    };
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-
-    std::set<GE::AssetID> registeredAssetIds;
-    for (size_t i = 0; i < 8; ++i) {
-        const GE::AssetID assetId = assetManager.registerAsset<gfx::Texture>(
-            std::nullopt,
-            "generated_texture",
-            std::optional<GE::AssetLocation<gfx::Texture>>{},
-            std::array<GE::AssetID, 0>{},
-            GE::AssetLoader<gfx::Texture>(&m_device, &assetManager, rgbaBytes.data(), 2, 1)
-        );
-        registeredAssetIds.insert(assetId);
-        EXPECT_TRUE(assetManager.isValidAssetId(assetId));
-        EXPECT_TRUE(assetManager.assetTypeIs<gfx::Texture>(assetId));
-        EXPECT_EQ(assetManager.assetName(assetId), "generated_texture");
-        EXPECT_FALSE(assetManager.assetLocation(assetId).has_value());
-    }
-
-    EXPECT_EQ(registeredAssetIds.size(), 8u);
-    EXPECT_FALSE(registeredAssetIds.contains(GE::BUILT_IN_CUBE_ID));
-    EXPECT_FALSE(registeredAssetIds.contains(GE::BUILT_IN_WHITE_TEXTURE_ID));
-}
-
-TEST_F(AssetManagerMockDeviceTest, loadAssetsLoadsEveryAssetInTheRange)
-{
-    const std::filesystem::path texturePath = dummyTexturePath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(texturePath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const GE::AssetID textureAssetId = assetManager.registerAsset<gfx::Texture>(texturePath.stem().string(), texturePath);
-    const auto assetIds = std::to_array<GE::AssetID>({ GE::BUILT_IN_CUBE_ID, textureAssetId });
-
-    assetManager.loadAssets(assetIds).get();
-
-    EXPECT_TRUE(assetManager.isAssetLoaded(GE::BUILT_IN_CUBE_ID));
-    EXPECT_TRUE(assetManager.isAssetLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
-    EXPECT_TRUE(assetManager.isAssetLoaded(textureAssetId));
-    EXPECT_EQ(assetManager.assetLoadCount(GE::BUILT_IN_CUBE_ID), 1u);
-    EXPECT_EQ(assetManager.assetLoadCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 3u);
-    EXPECT_EQ(assetManager.assetLoadCount(textureAssetId), 1u);
-
-    assetManager.unloadAssets(assetIds);
-}
-
-TEST_F(AssetManagerMockDeviceTest, meshAssetLoadsFromFileAndPreservesPathMetadata)
-{
-    const std::filesystem::path meshPath = dummyMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    assetManager.importGltf(meshPath);
-    const GE::AssetID meshAssetId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{meshPath, 0}));
-
-    const std::shared_ptr<GE::Mesh> mesh = assetManager.loadAsset<GE::Mesh>(meshAssetId).get();
+    const auto id = registry.registerAsset("mesh", GE::GltfMeshSource{
+        .path = dummyMeshPath(), .index = 2, .primitiveMaterials = materials
+    });
+    const auto& record = registry.get(id);
+    ASSERT_EQ(record.dependencyCount(), materials.size());
+    for (std::size_t i = 0; i < materials.size(); ++i)
+        EXPECT_EQ(record.dependency(i), materials[i]);
+    const auto source = record.source();
+    ASSERT_TRUE(source.has_value());
+    const auto* mesh = std::get_if<GE::GltfMeshSource>(&*source);
     ASSERT_NE(mesh, nullptr);
-    ASSERT_EQ(mesh->subMeshes.size(), 1u);
-    EXPECT_EQ(mesh->subMeshes.front().name, "triangle0");
-    ASSERT_NE(mesh->subMeshes.front().vertexBuffer, nullptr);
-    ASSERT_NE(mesh->subMeshes.front().indexBuffer, nullptr);
-    ASSERT_EQ(mesh->subMeshes.front().vertexBuffer->size(), sizeof(GE::Vertex) * 3);
-    ASSERT_EQ(mesh->subMeshes.front().indexBuffer->size(), sizeof(uint32_t) * 3);
-    const GE::Vertex* vertices = mesh->subMeshes.front().vertexBuffer->content<GE::Vertex>();
-    const uint32_t* indices = mesh->subMeshes.front().indexBuffer->content<uint32_t>();
+    EXPECT_EQ(mesh->path, dummyMeshPath());
+    EXPECT_EQ(mesh->index, 2u);
+    EXPECT_EQ(mesh->primitiveMaterials, materials);
+}
+
+TEST(AssetRegistryTest, materialSourcePreservesFactorsAndNamedTextureSlots)
+{
+    GE::AssetRegistry registry;
+    const auto newId = [] { return uuids::uuid_system_generator{}(); };
+    const GE::MaterialSource material{
+        .baseColor = {0.1f, 0.2f, 0.3f, 0.4f},
+        .baseColorTexture = newId(),
+        .metallic = 0.25f,
+        .roughness = 0.75f,
+        .metallicRoughnessTexture = newId(),
+        .normalTexture = newId(),
+        .emissiveColor = {0.5f, 0.25f, 0.125f},
+        .emissiveTexture = newId()
+    };
+    const auto id = newId();
+    registry.registerAsset(id, "material", material);
+    const auto source = registry.get(id).source();
+    ASSERT_TRUE(source.has_value());
+    const auto* restored = std::get_if<GE::MaterialSource>(&*source);
+    ASSERT_NE(restored, nullptr);
+    EXPECT_EQ(restored->baseColor, material.baseColor);
+    EXPECT_EQ(restored->metallic, material.metallic);
+    EXPECT_EQ(restored->roughness, material.roughness);
+    EXPECT_EQ(restored->emissiveColor, material.emissiveColor);
+    EXPECT_EQ(restored->baseColorTexture, material.baseColorTexture);
+    EXPECT_EQ(restored->metallicRoughnessTexture, material.metallicRoughnessTexture);
+    EXPECT_EQ(restored->normalTexture, material.normalTexture);
+    EXPECT_EQ(restored->emissiveTexture, material.emissiveTexture);
+}
+
+TEST(GltfImporterTest, namesImportedScenesFromGltfOrFilename)
+{
+    GE::AssetContainerCache containers;
+    const auto named = std::filesystem::path(GE_TEST_RESOURCE_DIR) / "pbr_triangle.gltf";
+    EXPECT_EQ(GE::GltfImporter(containers, named).scene().name(), "PBR preview");
+    EXPECT_EQ(GE::GltfImporter(containers, dummyMeshPath()).scene().name(), "triangle");
+    EXPECT_EQ(GE::GltfImporter(containers, noSceneDummyMeshPath()).scene().name(), "triangle_no_scene");
+}
+
+TEST_F(AssetManagerMockDeviceTest, loadsMultipleIndependentAssets)
+{
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    const auto textureId = context.registry.registerAsset("dummy_texture", GE::FileTextureSource{
+        .path = dummyTexturePath(), .pixelFormat = gfx::PixelFormat::RGBA8_sRGB
+    });
+    GE::AssetHandle<GE::Mesh> cube(GE::BUILT_IN_CUBE_ID, assets);
+    GE::AssetHandle<gfx::Texture> texture(textureId, assets);
+    cube.completion().get();
+    texture.completion().get();
+
+    EXPECT_TRUE(assets.isLoaded(GE::BUILT_IN_CUBE_ID));
+    EXPECT_TRUE(assets.isLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
+    EXPECT_TRUE(assets.isLoaded(textureId));
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 1u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 3u);
+    EXPECT_EQ(assets.refCount(textureId), 1u);
+}
+
+TEST_F(AssetManagerMockDeviceTest, meshAssetLoadsFromFile)
+{
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    const auto path = dummyMeshPath();
+    context.importGltf(path);
+    const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
+    GE::AssetHandle<GE::Mesh> mesh(meshId, assets);
+    mesh.completion().get();
+    const auto* resource = &mesh.ressource();
+    ASSERT_EQ(resource->subMeshes.size(), 1u);
+    EXPECT_EQ(resource->subMeshes.front().name, "triangle0");
+    ASSERT_NE(resource->subMeshes.front().vertexBuffer, nullptr);
+    ASSERT_NE(resource->subMeshes.front().indexBuffer, nullptr);
+    ASSERT_EQ(resource->subMeshes.front().vertexBuffer->size(), sizeof(GE::Vertex) * 3);
+    ASSERT_EQ(resource->subMeshes.front().indexBuffer->size(), sizeof(uint32_t) * 3);
+    const GE::Vertex* vertices = resource->subMeshes.front().vertexBuffer->content<GE::Vertex>();
+    const uint32_t* indices = resource->subMeshes.front().indexBuffer->content<uint32_t>();
     ASSERT_NE(vertices, nullptr);
     ASSERT_NE(indices, nullptr);
     EXPECT_FLOAT_EQ(vertices[0].uv.x, 0.0f);
@@ -1477,133 +1166,94 @@ TEST_F(AssetManagerMockDeviceTest, meshAssetLoadsFromFileAndPreservesPathMetadat
     EXPECT_EQ(indices[0], 0u);
     EXPECT_EQ(indices[1], 1u);
     EXPECT_EQ(indices[2], 2u);
-    EXPECT_TRUE(assetManager.isAssetLoaded(meshAssetId));
-    EXPECT_EQ(assetManager.assetName(meshAssetId), "triangle");
-    ASSERT_TRUE(assetManager.assetLocation(meshAssetId).has_value());
-    ASSERT_TRUE(std::holds_alternative<GE::AssetLocation<GE::Mesh>>(*assetManager.assetLocation(meshAssetId)));
-    EXPECT_EQ(std::get<GE::AssetLocation<GE::Mesh>>(*assetManager.assetLocation(meshAssetId)).containerPath, meshPath);
-    EXPECT_EQ(std::get<GE::AssetLocation<GE::Mesh>>(*assetManager.assetLocation(meshAssetId)).index, 0u);
-
-    assetManager.unloadAsset(meshAssetId);
-    EXPECT_FALSE(assetManager.isAssetLoaded(meshAssetId));
+    EXPECT_EQ(context.registry.get(meshId).assetName(), "triangle");
+    mesh = {};
+    EXPECT_FALSE(assets.isLoaded(meshId));
 }
 
 TEST_F(AssetManagerMockDeviceTest, transformedMeshAssetLoadsMeshGeometryWithoutNodeTransforms)
 {
-    const std::filesystem::path meshPath = transformedDummyMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    assetManager.importGltf(meshPath);
-    const auto meshId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{meshPath, 0}));
-    auto lease = GE::AssetLease(&assetManager, meshId);
-    lease.completion().get();
-    const auto mesh = assetManager.getAsset<GE::Mesh>(meshId);
-
-    ASSERT_NE(mesh, nullptr);
-    ASSERT_EQ(mesh->subMeshes.size(), 1u);
-    ASSERT_TRUE(mesh->subMeshes.front().material.lease);
-    const auto material = assetManager.getAsset<GE::Material>(mesh->subMeshes.front().material.id);
-    EXPECT_EQ(material->baseColorTexture.id, GE::BUILT_IN_WHITE_TEXTURE_ID);
-    EXPECT_FLOAT_EQ(material->baseColor.r, 1.0f);
-    EXPECT_FLOAT_EQ(material->baseColor.g, 1.0f);
-    EXPECT_FLOAT_EQ(material->baseColor.b, 1.0f);
-    EXPECT_FLOAT_EQ(material->baseColor.a, 1.0f);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    context.importGltf(transformedDummyMeshPath());
+    const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
+    GE::AssetHandle<GE::Mesh> mesh(meshId, assets);
+    mesh.completion().get();
+    const auto& subMeshes = mesh.ressource().subMeshes;
+    ASSERT_EQ(subMeshes.size(), 1u);
+    const auto& material = subMeshes.front().material.ressource();
+    EXPECT_EQ(material.baseColorTexture.id(), GE::BUILT_IN_WHITE_TEXTURE_ID);
+    EXPECT_EQ(material.baseColor, glm::vec4(1.0f));
 }
 
 TEST_F(AssetManagerMockDeviceTest, meshLoaderLoadsMeshIdWithoutScenes)
 {
-    const std::filesystem::path meshPath = noSceneDummyMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    assetManager.importGltf(meshPath);
-    const auto meshId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{meshPath, 0}));
-    auto lease = GE::AssetLease(&assetManager, meshId);
-    lease.completion().get();
-    const auto mesh = assetManager.getAsset<GE::Mesh>(meshId);
-
-    ASSERT_NE(mesh, nullptr);
-    ASSERT_EQ(mesh->subMeshes.size(), 1u);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    context.importGltf(noSceneDummyMeshPath());
+    const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
+    GE::AssetHandle<GE::Mesh> mesh(meshId, assets);
+    mesh.completion().get();
+    EXPECT_EQ(mesh.ressource().subMeshes.size(), 1u);
 }
 
 TEST_F(AssetManagerMockDeviceTest, meshLoaderThrowsWhenPositionAccessorIsMissing)
 {
-    const std::filesystem::path meshPath = missingPositionDummyMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    assetManager.importGltf(meshPath);
-    const auto meshId = assetManager.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{meshPath, 0}));
-    auto lease = GE::AssetLease(&assetManager, meshId);
-    EXPECT_THROW(lease.completion().get(), std::runtime_error);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    context.importGltf(missingPositionDummyMeshPath());
+    const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
+    GE::AssetHandle<GE::Mesh> mesh(meshId, assets);
+    EXPECT_THROW(mesh.completion().get(), std::runtime_error);
 }
 
-TEST_F(AssetManagerMockDeviceTest, textureLoaderSupportsEncodedImageBytes)
+TEST_F(AssetManagerMockDeviceTest, fileTextureLoaderDecodesImage)
 {
-    const std::filesystem::path texturePath = dummyTexturePath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(texturePath));
-
-    const std::vector<std::byte> encodedBytes = readBinaryFile(texturePath);
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    GE::AssetLoader<gfx::Texture> fileLoader(&m_device, &assetManager, GE::AssetLocation<gfx::Texture>{texturePath, 0});
-    GE::AssetLoader<gfx::Texture> encodedLoader(&m_device, nullptr, std::span<const std::byte>(encodedBytes));
-
-    const std::shared_ptr<gfx::Texture> fileTexture = fileLoader.load(*m_commandBuffer);
-    const std::shared_ptr<gfx::Texture> encodedTexture = encodedLoader.load(*m_commandBuffer);
-
-    ASSERT_NE(fileTexture, nullptr);
-    ASSERT_NE(encodedTexture, nullptr);
-    EXPECT_EQ(encodedTexture->width(), fileTexture->width());
-    EXPECT_EQ(encodedTexture->height(), fileTexture->height());
-    EXPECT_EQ(encodedTexture->pixelFormat(), fileTexture->pixelFormat());
+    GE::AssetContainerCache containers;
+    GE::FileTextureLoader loader(dummyTexturePath(), gfx::PixelFormat::RGBA8_sRGB);
+    const auto texture = loader.load(containers, m_device, *m_commandBuffer, {});
+    ASSERT_NE(texture, nullptr);
+    EXPECT_GT(texture->width(), 0u);
+    EXPECT_GT(texture->height(), 0u);
+    EXPECT_EQ(texture->pixelFormat(), gfx::PixelFormat::RGBA8_sRGB);
 }
 
 TEST_F(AssetManagerMockDeviceTest, textureLoaderSupportsGltfContainerTextureIndex)
 {
-    const std::filesystem::path meshPath = dummyMeshPath();
-    const std::filesystem::path texturePath = dummyTexturePath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
-    ASSERT_TRUE(std::filesystem::is_regular_file(texturePath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const GE::AssetLocation<gfx::Texture> textureLocation{meshPath, 0};
-    const GE::AssetID textureAssetId = assetManager.registerAsset<gfx::Texture>(meshPath.stem().string(), meshPath, 0);
-
-    const std::shared_ptr<gfx::Texture> texture = assetManager.loadAsset<gfx::Texture>(textureAssetId).get();
-    const std::shared_ptr<gfx::Texture> fileTexture = GE::AssetLoader<gfx::Texture>(&m_device, &assetManager, GE::AssetLocation<gfx::Texture>{texturePath, 0}).load(*m_commandBuffer);
-
+    GE::AssetContainerCache containers;
+    const auto texture = GE::GltfTextureLoader(dummyMeshPath(), 0, gfx::PixelFormat::RGBA8_sRGB)
+        .load(containers, m_device, *m_commandBuffer, {});
+    const auto fileTexture = GE::FileTextureLoader(dummyTexturePath(), gfx::PixelFormat::RGBA8_sRGB)
+        .load(containers, m_device, *m_commandBuffer, {});
     ASSERT_NE(texture, nullptr);
     ASSERT_NE(fileTexture, nullptr);
     EXPECT_EQ(texture->width(), fileTexture->width());
     EXPECT_EQ(texture->height(), fileTexture->height());
-    ASSERT_TRUE(assetManager.assetLocation(textureAssetId).has_value());
-    ASSERT_TRUE(std::holds_alternative<GE::AssetLocation<gfx::Texture>>(*assetManager.assetLocation(textureAssetId)));
-    EXPECT_EQ(std::get<GE::AssetLocation<gfx::Texture>>(*assetManager.assetLocation(textureAssetId)).containerPath, textureLocation.containerPath);
-    EXPECT_EQ(std::get<GE::AssetLocation<gfx::Texture>>(*assetManager.assetLocation(textureAssetId)).index, textureLocation.index);
 }
 
-TEST_F(AssetManagerMockDeviceTest, textureLoaderSupportsRawPixelBytes)
+TEST_F(AssetManagerMockDeviceTest, flatColorTextureLoaderUploadsRgbaBytes)
 {
-    const std::array<std::byte, 8> rgbaBytes = {
-        std::byte{0xff}, std::byte{0x00}, std::byte{0x00}, std::byte{0xff},
-        std::byte{0x00}, std::byte{0xff}, std::byte{0x00}, std::byte{0xff}
-    };
-
-    GE::AssetLoader<gfx::Texture> loader(&m_device, nullptr, rgbaBytes.data(), 2, 1);
-    const std::shared_ptr<gfx::Texture> texture = loader.load(*m_commandBuffer);
-
-    ASSERT_NE(texture, nullptr);
-    EXPECT_EQ(texture->width(), 2u);
-    EXPECT_EQ(texture->height(), 1u);
-    EXPECT_EQ(texture->pixelFormat(), gfx::PixelFormat::RGBA8_sRGB);
+    GE::AssetContainerCache containers;
+    EXPECT_CALL(*m_commandBuffer, copyBufferToTexture(testing::_, 0u, testing::_, 0u))
+        .WillOnce([](const std::shared_ptr<gfx::Buffer>& buffer, size_t, const std::shared_ptr<gfx::Texture>&, uint32_t) {
+            const auto bytes = std::span(buffer->content<std::byte>(), buffer->size());
+            EXPECT_EQ(bytes.size(), 16u);
+            for (std::size_t i = 0; i < bytes.size(); i += 4) {
+                EXPECT_EQ(bytes[i], std::byte{255});
+                EXPECT_EQ(bytes[i + 1], std::byte{0});
+                EXPECT_EQ(bytes[i + 2], std::byte{0});
+                EXPECT_EQ(bytes[i + 3], std::byte{255});
+            }
+        });
+    GE::FlatColorTextureLoader(glm::vec4(1.0f, 0.0f, 0.0f, 1.0f), gfx::PixelFormat::RGBA8_sRGB)
+        .load(containers, m_device, *m_commandBuffer, {});
 }
 
 TEST_F(AssetManagerMockDeviceTest, textureLoaderSupportsFlatColorTexture)
 {
-    GE::AssetLoader<gfx::Texture> loader(&m_device, nullptr, glm::vec4(1.0f));
-    const std::shared_ptr<gfx::Texture> texture = loader.load(*m_commandBuffer);
-
+    GE::AssetContainerCache containers;
+    GE::FlatColorTextureLoader loader(glm::vec4(1.0f), gfx::PixelFormat::RGBA8_sRGB);
+    const auto texture = loader.load(containers, m_device, *m_commandBuffer, {});
     ASSERT_NE(texture, nullptr);
     EXPECT_EQ(texture->width(), 2u);
     EXPECT_EQ(texture->height(), 2u);
@@ -1615,7 +1265,6 @@ const auto sceneEntity2 = *GE::EntityID::from_string("00000000-0000-4000-8000-00
 
 TEST_F(AssetManagerMockDeviceTest, activeCameraCanBeAbsentSetAndCleared)
 {
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
     GE::Scene scene = makeSceneDescriptor("scene");
     EXPECT_FALSE(scene.activeCamera().has_value());
 
@@ -1634,90 +1283,79 @@ TEST_F(AssetManagerMockDeviceTest, activeCameraCanBeAbsentSetAndCleared)
 
 TEST_F(AssetManagerMockDeviceTest, loadingSceneAssetsAcquiresMeshLeases)
 {
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assetManager = context.manager;
     GE::Scene scene = makeSceneDescriptor("test_scene", {
-        { sceneEntity1, { GE::MeshComponent{GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID}} } }
+        { sceneEntity1, { GE::MeshComponent{GE::AssetHandle<GE::Mesh>()} } }
     });
     for (auto& completion : GE::loadEntityAssets(scene.ecsRegistry(), assetManager))
         completion.get();
 
-    ASSERT_NE(assetManager.getAsset<GE::Mesh>(GE::BUILT_IN_CUBE_ID), nullptr);
-    EXPECT_TRUE(assetManager.isAssetLoaded(GE::BUILT_IN_CUBE_ID));
-    EXPECT_EQ(assetManager.assetLoadCount(GE::BUILT_IN_CUBE_ID), 1u);
+    ASSERT_NE(assetManager.getRessource<GE::Mesh>(GE::BUILT_IN_CUBE_ID), nullptr);
+    EXPECT_TRUE(assetManager.isLoaded(GE::BUILT_IN_CUBE_ID));
+    EXPECT_EQ(assetManager.refCount(GE::BUILT_IN_CUBE_ID), 1u);
 }
 
 TEST_F(AssetManagerMockDeviceTest, sceneDestructionReleasesMeshLeases)
 {
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assetManager = context.manager;
     {
         GE::Scene scene = makeSceneDescriptor("test_scene", {
-            { sceneEntity1, { GE::MeshComponent{GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID}} } }
+            { sceneEntity1, { GE::MeshComponent{GE::AssetHandle<GE::Mesh>()} } }
         });
         for (auto& completion : GE::loadEntityAssets(scene.ecsRegistry(), assetManager))
             completion.get();
 
-        ASSERT_NE(assetManager.getAsset<GE::Mesh>(GE::BUILT_IN_CUBE_ID), nullptr);
-        EXPECT_TRUE(assetManager.isAssetLoaded(GE::BUILT_IN_CUBE_ID));
-        EXPECT_EQ(assetManager.assetLoadCount(GE::BUILT_IN_CUBE_ID), 1u);
+        ASSERT_NE(assetManager.getRessource<GE::Mesh>(GE::BUILT_IN_CUBE_ID), nullptr);
+        EXPECT_TRUE(assetManager.isLoaded(GE::BUILT_IN_CUBE_ID));
+        EXPECT_EQ(assetManager.refCount(GE::BUILT_IN_CUBE_ID), 1u);
     }
 
-    EXPECT_FALSE(assetManager.isAssetLoaded(GE::BUILT_IN_CUBE_ID));
-    EXPECT_EQ(assetManager.assetLoadCount(GE::BUILT_IN_CUBE_ID), 0u);
+    EXPECT_FALSE(assetManager.isLoaded(GE::BUILT_IN_CUBE_ID));
+    EXPECT_EQ(assetManager.refCount(GE::BUILT_IN_CUBE_ID), 0u);
 }
 
 TEST_F(AssetManagerMockDeviceTest, loadingSceneAssetsCountsDuplicateMeshReferences)
 {
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assetManager = context.manager;
     GE::Scene scene = makeSceneDescriptor("test_scene", {
-        { sceneEntity1, { GE::MeshComponent{GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID}} } },
-        { sceneEntity2, { GE::MeshComponent{GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID}} } }
+        { sceneEntity1, { GE::MeshComponent{GE::AssetHandle<GE::Mesh>()} } },
+        { sceneEntity2, { GE::MeshComponent{GE::AssetHandle<GE::Mesh>()} } }
     });
     for (auto& completion : GE::loadEntityAssets(scene.ecsRegistry(), assetManager))
         completion.get();
 
-    ASSERT_NE(assetManager.getAsset<GE::Mesh>(GE::BUILT_IN_CUBE_ID), nullptr);
-    EXPECT_EQ(assetManager.assetLoadCount(GE::BUILT_IN_CUBE_ID), 2u);
+    ASSERT_NE(assetManager.getRessource<GE::Mesh>(GE::BUILT_IN_CUBE_ID), nullptr);
+    EXPECT_EQ(assetManager.refCount(GE::BUILT_IN_CUBE_ID), 2u);
 }
 
 TEST_F(AssetManagerMockDeviceTest, sceneLoadsPreRegisteredMeshAssetsByExplicitId)
 {
-    const std::filesystem::path meshPath = dummyMeshPath();
-    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
-
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
-    const GE::AssetID textureAssetId = assetManager.registerAsset<gfx::Texture>(meshPath.stem().string(), meshPath, 0);
-    const GE::AssetID materialAssetId = assetManager.registerAsset(
-        GE::AssetID{76}, "material", GE::VAssetLocation(GE::AssetLocation<GE::Material>{meshPath, 0}),
-        std::array{textureAssetId, GE::BUILT_IN_WHITE_TEXTURE_ID, GE::BUILT_IN_NORMAL_TEXTURE_ID}
-    );
-    const GE::AssetID meshAssetId = assetManager.registerAsset(
-        GE::AssetID{77},
-        meshPath.stem().string(),
-        GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{meshPath, 0}),
-        std::array{materialAssetId}
-    );
-    GE::Scene scene = makeSceneDescriptor("scene", {
-        { sceneEntity1, { GE::MeshComponent{GE::AssetHandle{.id = meshAssetId}} } }
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    const auto meshId = *GE::AssetID::from_string("00000000-0000-4000-8000-000000000077");
+    context.registry.registerAsset(meshId, "mesh", GE::GltfMeshSource{
+        .path = dummyMeshPath(), .index = 0, .primitiveMaterials = {GE::BUILT_IN_DEFAULT_MATERIAL_ID}
     });
-    for (auto& completion : GE::loadEntityAssets(scene.ecsRegistry(), assetManager))
+    GE::Scene scene = makeSceneDescriptor("scene", {
+        {sceneEntity1, {GE::MeshComponent{GE::AssetHandle<GE::Mesh>(meshId)}}}
+    });
+    for (auto& completion : GE::loadEntityAssets(scene.ecsRegistry(), assets))
         completion.get();
 
-    EXPECT_EQ(meshAssetId, 77u);
-    EXPECT_TRUE(assetManager.isValidAssetId(meshAssetId));
-    ASSERT_NE(assetManager.getAsset<GE::Mesh>(meshAssetId), nullptr);
-    EXPECT_TRUE(assetManager.isAssetLoaded(meshAssetId));
-    EXPECT_EQ(assetManager.assetLoadCount(meshAssetId), 1u);
-    ASSERT_TRUE(assetManager.assetLocation(meshAssetId).has_value());
-    ASSERT_TRUE(std::holds_alternative<GE::AssetLocation<GE::Mesh>>(*assetManager.assetLocation(meshAssetId)));
-    EXPECT_EQ(std::get<GE::AssetLocation<GE::Mesh>>(*assetManager.assetLocation(meshAssetId)).containerPath, meshPath);
-    EXPECT_EQ(std::get<GE::AssetLocation<GE::Mesh>>(*assetManager.assetLocation(meshAssetId)).index, 0u);
+    EXPECT_TRUE(assets.isLoaded(meshId));
+    EXPECT_EQ(assets.refCount(meshId), 1u);
+    EXPECT_EQ(scene.ecsRegistry().get<GE::MeshComponent>(sceneEntity1).mesh.id(), meshId);
 }
 
 TEST_F(AssetManagerMockDeviceTest, gameStartsFromIndependentRoot)
 {
-    GE::AssetManager assets(&m_device, &m_threadPool);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
     const auto source = makeSceneDescriptor("source", {
-        {sceneEntity1, {GE::MeshComponent{GE::AssetHandle{.id = GE::BUILT_IN_CUBE_ID}}}}
+        {sceneEntity1, {GE::MeshComponent{GE::AssetHandle<GE::Mesh>()}}}
     });
     GE::Scene root("root");
     root.insert(source);
@@ -1732,24 +1370,24 @@ TEST_F(AssetManagerMockDeviceTest, gameStartsFromIndependentRoot)
         });
         EXPECT_EQ(game.rootScene().name(), "root");
         EXPECT_EQ(game.rootScene().ecsRegistry().entityCount(), 3u);
-        EXPECT_TRUE(assets.isAssetLoaded(GE::BUILT_IN_CUBE_ID));
-        EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 2u);
+        EXPECT_TRUE(assets.isLoaded(GE::BUILT_IN_CUBE_ID));
+        EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 2u);
 
         game.rootScene().newEntity("game-only");
         EXPECT_EQ(game.rootScene().ecsRegistry().entityCount(), 4u);
         EXPECT_EQ(root.ecsRegistry().entityCount(), 3u);
     }
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 0u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 0u);
 }
 
 TEST_F(AssetManagerMockDeviceTest, gameCreatesAndReleasesRootScriptInstance)
 {
-    GE::AssetManager assetManager(&m_device, &m_threadPool);
+    AssetTestContext context(m_device, m_threadPool);
     GE::ScriptLibrary scriptLibrary(GE_TEST_SCRIPT_LIB);
     std::weak_ptr<GE::Script> instance;
     {
         GE::Game game(GE::Game::Descriptor{
-            .assetManager = &assetManager,
+            .assetManager = &context.manager,
             .inputContext = {},
             .rootScene = makeSceneDescriptor("root", {{sceneEntity1, {
                 GE::TransformComponent{},
@@ -1763,73 +1401,209 @@ TEST_F(AssetManagerMockDeviceTest, gameCreatesAndReleasesRootScriptInstance)
     EXPECT_TRUE(instance.expired());
 }
 
-TEST_F(AssetManagerMockDeviceTest, leaseCopiesRetainAndMovesTransferOwnership)
+TEST_F(AssetManagerMockDeviceTest, handleCopiesRetainAndMovesTransferOwnership)
 {
-    static_assert(std::is_aggregate_v<GE::AssetHandle>);
-    static_assert(std::is_nothrow_move_constructible_v<GE::AssetHandle>);
-    static_assert(std::is_nothrow_move_assignable_v<GE::AssetHandle>);
-    GE::AssetManager assets(&m_device, &m_threadPool);
-    GE::AssetHandle handle{GE::BUILT_IN_CUBE_ID, GE::AssetLease(&assets, GE::BUILT_IN_CUBE_ID)};
-    handle.lease.completion().get();
+    static_assert(std::is_nothrow_move_constructible_v<GE::AssetHandle<GE::Mesh>>);
+    static_assert(std::is_nothrow_move_assignable_v<GE::AssetHandle<GE::Mesh>>);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    GE::AssetHandle<GE::Mesh> handle(GE::BUILT_IN_CUBE_ID, assets);
+    handle.completion().get();
     const auto material = GE::BUILT_IN_DEFAULT_MATERIAL_ID;
-    EXPECT_EQ(assets.assetLoadCount(material), 1u);
+    EXPECT_EQ(assets.refCount(material), 1u);
     auto copy = handle;
-    EXPECT_EQ(assets.assetLoadCount(handle.id), 2u);
-    EXPECT_EQ(assets.assetLoadCount(material), 1u);
+    EXPECT_EQ(assets.refCount(handle.id()), 2u);
+    EXPECT_EQ(assets.refCount(material), 1u);
     auto moved = std::move(copy);
-    EXPECT_FALSE(copy.lease);
-    EXPECT_EQ(assets.assetLoadCount(handle.id), 2u);
+    auto& self = moved;
+    moved = self;
+    moved = std::move(self);
+    EXPECT_TRUE(moved.isValid());
+    EXPECT_FALSE(copy.isValid());
+    EXPECT_EQ(assets.refCount(handle.id()), 2u);
     copy = moved;
-    EXPECT_EQ(assets.assetLoadCount(handle.id), 3u);
+    EXPECT_EQ(assets.refCount(handle.id()), 3u);
     moved = std::move(copy);
-    EXPECT_FALSE(copy.lease);
-    EXPECT_EQ(assets.assetLoadCount(handle.id), 2u);
-    handle.lease = {};
-    EXPECT_TRUE(assets.isAssetLoaded(moved.id));
-    moved.lease = {};
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 0u);
-    EXPECT_EQ(assets.assetLoadCount(material), 0u);
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 0u);
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_NORMAL_TEXTURE_ID), 0u);
+    EXPECT_FALSE(copy.isValid());
+    EXPECT_EQ(assets.refCount(handle.id()), 2u);
+    handle = {};
+    EXPECT_TRUE(assets.isLoaded(moved.id()));
+    moved = {};
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 0u);
+    EXPECT_EQ(assets.refCount(material), 0u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 0u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_NORMAL_TEXTURE_ID), 0u);
 }
 
-TEST_F(AssetManagerMockDeviceTest, finalLeaseWaitsForPendingLoadBeforeRelease)
+TEST_F(AssetManagerMockDeviceTest, finalHandleWaitsForPendingLoadBeforeRelease)
 {
-    GE::AssetManager assets(&m_device, &m_threadPool);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
     std::promise<void> resume;
     auto wait = resume.get_future();
     auto blocker = m_threadPool.submit([&] { wait.get(); });
-    auto lease = GE::AssetLease(&assets, GE::BUILT_IN_CUBE_ID);
+    auto lease = GE::AssetHandle<GE::Mesh>(GE::BUILT_IN_CUBE_ID, assets);
     auto released = std::async(std::launch::async, [lease = std::move(lease)]() mutable { lease = {}; });
     EXPECT_EQ(released.wait_for(std::chrono::milliseconds(0)), std::future_status::timeout);
     resume.set_value();
     blocker.get();
     released.get();
-    EXPECT_FALSE(assets.isAssetLoaded(GE::BUILT_IN_CUBE_ID));
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_DEFAULT_MATERIAL_ID), 0u);
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 0u);
+    EXPECT_FALSE(assets.isLoaded(GE::BUILT_IN_CUBE_ID));
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_DEFAULT_MATERIAL_ID), 0u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 0u);
+}
+
+TEST_F(AssetManagerMockDeviceTest, concurrentAcquisitionsShareOneLoadPerAsset)
+{
+    GE::ThreadPool threads(2);
+    AssetTestContext context(m_device, threads);
+    auto& assets = context.manager;
+    EXPECT_CALL(m_device, submitCommandBuffers(testing::An<const std::shared_ptr<gfx::CommandBuffer>&>()))
+        .Times(4);
+
+    std::promise<void> start;
+    const auto ready = start.get_future().share();
+    auto acquire = [&] {
+        ready.wait();
+        return GE::AssetHandle<GE::Mesh>(GE::BUILT_IN_CUBE_ID, assets);
+    };
+    auto firstTask = std::async(std::launch::async, acquire);
+    auto secondTask = std::async(std::launch::async, acquire);
+    start.set_value();
+
+    auto first = firstTask.get();
+    auto second = secondTask.get();
+    first.completion().get();
+    second.completion().get();
+    EXPECT_EQ(&first.ressource(), &second.ressource());
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 2u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_DEFAULT_MATERIAL_ID), 1u);
+}
+
+TEST_F(AssetManagerMockDeviceTest, reacquiringPendingAssetSharesItsSubmission)
+{
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    EXPECT_CALL(m_device, submitCommandBuffers(testing::An<const std::shared_ptr<gfx::CommandBuffer>&>()))
+        .Times(1);
+    EXPECT_CALL(m_device, waitCommandBuffer(testing::_)).Times(0);
+
+    std::promise<void> resume;
+    auto gate = resume.get_future();
+    auto blocker = m_threadPool.submit([&] { gate.get(); });
+    auto texture = GE::AssetHandle<gfx::Texture>(GE::BUILT_IN_WHITE_TEXTURE_ID, assets);
+    auto release = std::async(std::launch::async, [texture = std::move(texture)]() mutable { texture = {}; });
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (assets.refCount(GE::BUILT_IN_WHITE_TEXTURE_ID) != 0 && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::yield();
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 0u);
+    auto retained = GE::AssetHandle<gfx::Texture>(GE::BUILT_IN_WHITE_TEXTURE_ID, assets);
+    EXPECT_FALSE(retained.isReady());
+
+    resume.set_value();
+    blocker.get();
+    release.get();
+    retained.completion().get();
+    EXPECT_TRUE(assets.isLoaded(retained.id()));
+    EXPECT_EQ(assets.refCount(retained.id()), 1u);
+}
+
+TEST_F(AssetManagerMockDeviceTest, frameGraphRetainsTextureSlot)
+{
+    AssetTestContext context(m_device, m_threadPool);
+    auto texture = GE::AssetHandle<gfx::Texture>(GE::BUILT_IN_WHITE_TEXTURE_ID, context.manager);
+    texture.completion().get();
+
+    GE::FrameGraphBuilder builder;
+    builder.setBackBuffer(builder.newTexture(testBackBufferDescriptor()));
+    const auto slot = builder.textureIndex(texture);
+    auto frame = std::move(builder).build();
+
+    texture = {};
+    EXPECT_EQ(context.manager.refCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 1u);
+    EXPECT_EQ(frame.retainedTextures.front().bindlessHandle(), slot);
+
+    frame.retainedTextures.clear();
+    EXPECT_FALSE(context.manager.isLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
+}
+
+TEST_F(AssetManagerMockDeviceTest, rendererDrainFreesOldTextureBeforeReacquiringReusedUuid)
+{
+    const auto id = *GE::AssetID::from_string("00000000-0000-4000-8000-000000000001");
+    AssetTestContext context(m_device, m_threadPool);
+    context.registry.registerAsset(id, "old texture", GE::FlatColorTextureSource{
+        .color = {1.0f, 0.0f, 0.0f, 1.0f}, .pixelFormat = gfx::PixelFormat::RGBA8_sRGB
+    });
+
+    TestSurface surface;
+    GE::Renderer renderer(m_device, surface, context.textures);
+    GE::AssetHandle<gfx::Texture> oldTexture(id, context.manager);
+    oldTexture.completion().get();
+    const auto slot = oldTexture.bindlessHandle();
+    for (uint32_t i = 0; i < GE::maxFrameInFlight; ++i) {
+        GE::FrameGraphBuilder builder;
+        builder.setBackBuffer(builder.newTexture(testBackBufferDescriptor()));
+        EXPECT_EQ(builder.textureIndex(oldTexture), slot);
+        renderer.renderFrame(std::move(builder).build());
+    }
+    oldTexture = {};
+
+    uint32_t remainingLeases = GE::maxFrameInFlight;
+    {
+        testing::InSequence sequence;
+        EXPECT_CALL(m_device, waitCommandBuffer(testing::_)).Times(GE::maxFrameInFlight)
+            .WillRepeatedly([&](const gfx::CommandBuffer&) {
+                EXPECT_EQ(context.manager.refCount(id), remainingLeases);
+                --remainingLeases;
+            });
+        EXPECT_CALL(*m_textureParameterBlock, clearBinding(1u, slot))
+            .WillOnce([&](uint32_t, uint32_t) { EXPECT_EQ(remainingLeases, 0u); });
+    }
+    renderer.drain();
+    renderer.drain();
+    EXPECT_FALSE(context.manager.isLoaded(id));
+    EXPECT_TRUE(testing::Mock::VerifyAndClearExpectations(m_textureParameterBlock.get()));
+
+    GE::AssetRegistry nextRegistry;
+    nextRegistry.registerAsset(id, "new texture", GE::FlatColorTextureSource{
+        .color = {0.0f, 1.0f, 0.0f, 1.0f}, .pixelFormat = gfx::PixelFormat::RGBA8_sRGB
+    });
+    context.registry = std::move(nextRegistry);
+
+    EXPECT_CALL(*m_commandBuffer, copyBufferToTexture(testing::_, 0u, testing::_, 0u))
+        .WillOnce([](const std::shared_ptr<gfx::Buffer>& buffer, size_t, const std::shared_ptr<gfx::Texture>&, uint32_t) {
+            EXPECT_EQ(buffer->content<std::byte>()[0], std::byte{0});
+            EXPECT_EQ(buffer->content<std::byte>()[1], std::byte{255});
+        });
+    GE::AssetHandle<gfx::Texture> newTexture(id, context.manager);
+    newTexture.completion().get();
+    EXPECT_EQ(newTexture.bindlessHandle(), slot);
 }
 
 TEST_F(AssetManagerMockDeviceTest, failedDependencyPropagatesAndReleasesEntireChainOnOneWorker)
 {
-    GE::AssetManager assets(&m_device, &m_threadPool);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
     EXPECT_CALL(m_device, newTexture(testing::_))
         .WillOnce(testing::Throw(std::runtime_error("texture creation failed")))
         .WillRepeatedly([](const gfx::Texture::Descriptor& desc) { return std::make_unique<TestTexture>(desc); });
-    auto lease = GE::AssetLease(&assets, GE::BUILT_IN_CUBE_ID);
-    EXPECT_THROW(lease.completion().get(), std::runtime_error);
+    auto lease = GE::AssetHandle<GE::Mesh>(GE::BUILT_IN_CUBE_ID, assets);
+    const auto completion = lease.completion();
+    EXPECT_THROW(completion.get(), std::runtime_error);
     lease = {};
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 0u);
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_DEFAULT_MATERIAL_ID), 0u);
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 0u);
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_NORMAL_TEXTURE_ID), 0u);
-    auto retry = GE::AssetLease(&assets, GE::BUILT_IN_CUBE_ID);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 0u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_DEFAULT_MATERIAL_ID), 0u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 0u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_NORMAL_TEXTURE_ID), 0u);
+    auto retry = GE::AssetHandle<GE::Mesh>(GE::BUILT_IN_CUBE_ID, assets);
     EXPECT_NO_THROW(retry.completion().get());
 }
 
 TEST_F(AssetManagerMockDeviceTest, snapshotsStayPassiveWhileSceneCopiesRetainAssets)
 {
-    GE::AssetManager assets(&m_device, &m_threadPool);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
     GE::Scene root("root");
     auto mesh = root.newEntity("mesh");
     mesh.emplace<GE::MeshComponent>();
@@ -1837,23 +1611,24 @@ TEST_F(AssetManagerMockDeviceTest, snapshotsStayPassiveWhileSceneCopiesRetainAss
         completion.get();
     std::vector<GE::Scene> stored;
     stored.push_back(root.snapshot());
-    EXPECT_FALSE(stored.front().ecsRegistry().get<GE::MeshComponent>(mesh.entityId).mesh.lease);
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 1u);
+    EXPECT_FALSE(stored.front().ecsRegistry().get<GE::MeshComponent>(mesh.entityId).mesh.isValid());
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 1u);
     auto copy = root;
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 2u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 2u);
     stored.clear();
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 2u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 2u);
     auto moved = std::move(copy);
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 2u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 2u);
     root.ecsRegistry().deleteEntityID(mesh.entityId);
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 1u);
-    moved.ecsRegistry().get<GE::MeshComponent>(mesh.entityId).mesh.lease = {};
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 0u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 1u);
+    moved.ecsRegistry().get<GE::MeshComponent>(mesh.entityId).mesh = {};
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 0u);
 }
 
 TEST_F(AssetManagerMockDeviceTest, insertingStoredSceneTwiceOwnsIndependentReferences)
 {
-    GE::AssetManager assets(&m_device, &m_threadPool);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
     std::vector<GE::Scene> stored;
     stored.emplace_back("source");
     auto source = stored.front().newEntity("mesh");
@@ -1863,163 +1638,131 @@ TEST_F(AssetManagerMockDeviceTest, insertingStoredSceneTwiceOwnsIndependentRefer
     const auto second = root.insert(stored.front());
     for (auto& completion : GE::loadEntityAssets(root.ecsRegistry(), assets))
         completion.get();
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 2u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 2u);
     const auto firstId = first.at(source.entityId);
     const auto secondId = second.at(source.entityId);
     stored.clear();
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 2u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 2u);
     root.ecsRegistry().deleteEntityID(firstId);
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 1u);
-    EXPECT_TRUE(root.ecsRegistry().get<GE::MeshComponent>(secondId).mesh.lease);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 1u);
+    EXPECT_TRUE(root.ecsRegistry().get<GE::MeshComponent>(secondId).mesh.isValid());
     root.ecsRegistry().deleteEntityID(secondId);
-    EXPECT_FALSE(assets.isAssetLoaded(GE::BUILT_IN_CUBE_ID));
+    EXPECT_FALSE(assets.isLoaded(GE::BUILT_IN_CUBE_ID));
 }
 
 TEST_F(AssetManagerMockDeviceTest, retainedMeshKeepsMaterialAndTexturesAliveAfterLeaseRelease)
 {
-    GE::AssetManager assets(&m_device, &m_threadPool);
-    auto lease = GE::AssetLease(&assets, GE::BUILT_IN_CUBE_ID);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
+    auto lease = GE::AssetHandle<GE::Mesh>(GE::BUILT_IN_CUBE_ID, assets);
     lease.completion().get();
-    auto mesh = assets.getAsset<GE::Mesh>(GE::BUILT_IN_CUBE_ID);
+    auto mesh = assets.getRessource<GE::Mesh>(GE::BUILT_IN_CUBE_ID);
     lease = {};
-    EXPECT_FALSE(assets.isAssetLoaded(GE::BUILT_IN_CUBE_ID));
-    EXPECT_TRUE(assets.isAssetLoaded(mesh->subMeshes.front().material.id));
-    EXPECT_TRUE(assets.isAssetLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
+    EXPECT_FALSE(assets.isLoaded(GE::BUILT_IN_CUBE_ID));
+    EXPECT_TRUE(assets.isLoaded(mesh->subMeshes.front().material.id()));
+    EXPECT_TRUE(assets.isLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
     mesh.reset();
-    EXPECT_FALSE(assets.isAssetLoaded(GE::BUILT_IN_DEFAULT_MATERIAL_ID));
-    EXPECT_FALSE(assets.isAssetLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
+    EXPECT_FALSE(assets.isLoaded(GE::BUILT_IN_DEFAULT_MATERIAL_ID));
+    EXPECT_FALSE(assets.isLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
 }
 
 TEST_F(AssetManagerMockDeviceTest, defaultMaterialsBelongToTheirOwnManager)
 {
-    GE::AssetManager first(&m_device, &m_threadPool);
-    GE::AssetManager second(&m_device, &m_threadPool);
-    auto firstLease = GE::AssetLease(&first, GE::BUILT_IN_CUBE_ID);
-    auto secondLease = GE::AssetLease(&second, GE::BUILT_IN_CUBE_ID);
+    AssetTestContext firstContext(m_device, m_threadPool);
+    AssetTestContext secondContext(m_device, m_threadPool);
+    auto& first = firstContext.manager;
+    auto& second = secondContext.manager;
+    auto firstLease = GE::AssetHandle<GE::Mesh>(GE::BUILT_IN_CUBE_ID, first);
+    auto secondLease = GE::AssetHandle<GE::Mesh>(GE::BUILT_IN_CUBE_ID, second);
     firstLease.completion().get();
     secondLease.completion().get();
-    EXPECT_NE(first.getAsset<GE::Material>(GE::BUILT_IN_DEFAULT_MATERIAL_ID), second.getAsset<GE::Material>(GE::BUILT_IN_DEFAULT_MATERIAL_ID));
+    EXPECT_NE(first.getRessource<GE::Material>(GE::BUILT_IN_DEFAULT_MATERIAL_ID), second.getRessource<GE::Material>(GE::BUILT_IN_DEFAULT_MATERIAL_ID));
     firstLease = {};
-    EXPECT_FALSE(first.isAssetLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
-    EXPECT_TRUE(second.isAssetLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
+    EXPECT_FALSE(first.isLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
+    EXPECT_TRUE(second.isLoaded(GE::BUILT_IN_WHITE_TEXTURE_ID));
 }
 
 TEST_F(AssetManagerMockDeviceTest, archetypeChangesTransferMeshLeasesWithoutChangingCounts)
 {
-    GE::AssetManager assets(&m_device, &m_threadPool);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
     GE::Scene scene("scene");
     auto entity = scene.newEntity("mesh");
-    entity.emplace<GE::MeshComponent>(GE::AssetHandle{GE::BUILT_IN_CUBE_ID, GE::AssetLease(&assets, GE::BUILT_IN_CUBE_ID)});
-    entity.get<GE::MeshComponent>().mesh.lease.completion().get();
+    entity.emplace<GE::MeshComponent>(GE::AssetHandle<GE::Mesh>(GE::BUILT_IN_CUBE_ID, assets));
+    entity.get<GE::MeshComponent>().mesh.completion().get();
     entity.emplace<GE::TransformComponent>();
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 1u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 1u);
     entity.remove<GE::NameComponent>();
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 1u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 1u);
     entity.remove<GE::TransformComponent>();
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 1u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 1u);
     entity.remove<GE::MeshComponent>();
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 0u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 0u);
 }
 
 TEST_F(AssetManagerMockDeviceTest, distinctMeshesShareOneMaterialAndItsTextureLeases)
 {
-    GE::AssetManager assets(&m_device, &m_threadPool);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
     const auto material = GE::BUILT_IN_DEFAULT_MATERIAL_ID;
-    const auto otherMesh = assets.registerAsset<GE::Mesh>(std::nullopt, "other_cube", std::nullopt,
-        std::array{material}, GE::AssetLoader<GE::Mesh>(&m_device, &assets, GE::BuiltInMesh::cube));
-    auto first = GE::AssetLease(&assets, GE::BUILT_IN_CUBE_ID);
-    auto second = GE::AssetLease(&assets, otherMesh);
+    const auto otherMesh = context.registry.registerAsset("triangle", GE::GltfMeshSource{
+        .path = dummyMeshPath(), .index = 0, .primitiveMaterials = {material}
+    });
+    auto first = GE::AssetHandle<GE::Mesh>(GE::BUILT_IN_CUBE_ID, assets);
+    auto second = GE::AssetHandle<GE::Mesh>(otherMesh, assets);
     first.completion().get();
     second.completion().get();
-    EXPECT_EQ(assets.getAsset<GE::Mesh>(GE::BUILT_IN_CUBE_ID)->subMeshes.front().material.id, material);
-    EXPECT_EQ(assets.getAsset<GE::Mesh>(otherMesh)->subMeshes.front().material.id, material);
-    EXPECT_EQ(assets.assetLoadCount(material), 2u);
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 3u);
+    EXPECT_EQ(assets.getRessource<GE::Mesh>(GE::BUILT_IN_CUBE_ID)->subMeshes.front().material.id(), material);
+    EXPECT_EQ(assets.getRessource<GE::Mesh>(otherMesh)->subMeshes.front().material.id(), material);
+    EXPECT_EQ(assets.refCount(material), 2u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 3u);
     first = {};
-    EXPECT_EQ(assets.assetLoadCount(material), 1u);
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 3u);
+    EXPECT_EQ(assets.refCount(material), 1u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 3u);
     second = {};
-    EXPECT_EQ(assets.assetLoadCount(material), 0u);
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 0u);
-}
-
-TEST_F(AssetManagerMockDeviceTest, rawLoadAndUnloadAdjustCountsIndependentlyOfLeases)
-{
-    GE::AssetManager assets(&m_device, &m_threadPool);
-    auto first = assets.loadAsset(GE::BUILT_IN_CUBE_ID);
-    auto second = assets.loadAsset(GE::BUILT_IN_CUBE_ID);
-    first.get();
-    second.get();
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 2u);
-    first = {};
-    second = {};
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 2u);
-    {
-        GE::AssetLease lease(&assets, GE::BUILT_IN_CUBE_ID);
-        EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 3u);
-        assets.unloadAsset(GE::BUILT_IN_CUBE_ID);
-        EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 2u);
-    }
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 1u);
-    assets.unloadAsset(GE::BUILT_IN_CUBE_ID);
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 0u);
+    EXPECT_EQ(assets.refCount(material), 0u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_WHITE_TEXTURE_ID), 0u);
 }
 
 TEST_F(AssetManagerMockDeviceTest, entityAssetLoadingAcceptsAnOptionalSubsetAndDoesNotAcquireTwice)
 {
-    GE::AssetManager assets(&m_device, &m_threadPool);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
     GE::Scene scene("scene");
     auto first = scene.newEntity("first");
     first.emplace<GE::MeshComponent>();
     auto second = scene.newEntity("second");
     second.emplace<GE::MeshComponent>();
     EXPECT_TRUE(GE::loadEntityAssets(scene.ecsRegistry(), assets, std::span<const GE::EntityID>{}).empty());
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 0u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 0u);
     const std::array ids{first.entityId};
     for (auto& completion : GE::loadEntityAssets(scene.ecsRegistry(), assets, std::span<const GE::EntityID>(ids)))
         completion.get();
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 1u);
-    EXPECT_FALSE(second.get<GE::MeshComponent>().mesh.lease);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 1u);
+    EXPECT_FALSE(second.get<GE::MeshComponent>().mesh.isValid());
     for (auto& completion : GE::loadEntityAssets(scene.ecsRegistry(), assets))
         completion.get();
-    EXPECT_EQ(assets.assetLoadCount(GE::BUILT_IN_CUBE_ID), 2u);
+    EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 2u);
 }
 
-TEST_F(AssetManagerMockDeviceTest, renderPassPropagatesTheMeshLeaseFailure)
+TEST_F(AssetManagerMockDeviceTest, renderPassPropagatesTheMeshLoadFailure)
 {
-    GE::AssetManager assets(&m_device, &m_threadPool);
+    AssetTestContext context(m_device, m_threadPool);
+    auto& assets = context.manager;
     const auto path = missingPositionDummyMeshPath();
-    assets.importGltf(path);
-    const auto id = assets.assetId(GE::VAssetLocation(GE::AssetLocation<GE::Mesh>{path, 0}));
+    context.importGltf(path);
+    const auto id = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
     GE::Scene scene("scene");
     auto entity = scene.newEntity("mesh");
     entity.emplace<GE::TransformComponent>();
-    entity.emplace<GE::MeshComponent>(GE::AssetHandle{id, GE::AssetLease(&assets, id)});
-    EXPECT_THROW(entity.get<GE::MeshComponent>().mesh.lease.completion().get(), std::runtime_error);
-    const auto textureTable = attachTextureTable(assets);
-    GE::FrameGraphBuilder builder(textureTable.get(), &assets);
+    entity.emplace<GE::MeshComponent>(GE::AssetHandle<GE::Mesh>(id, assets));
+    EXPECT_THROW(entity.get<GE::MeshComponent>().mesh.completion().get(), std::runtime_error);
+    GE::FrameGraphBuilder builder;
     builder.newTexture("backBuffer", {64, 64}, gfx::PixelFormat::BGRA8_unorm);
     builder.newTexture("viewportEntityIds", {64, 64}, gfx::PixelFormat::RG32Uint);
     builder.newTexture("depthBuffer", {64, 64}, gfx::PixelFormat::Depth32Float);
     const GE::TexturedGeometryPass pass(scene, glm::mat4(1.0f), glm::vec3(0.0f));
     EXPECT_THROW(pass.record(builder), std::runtime_error);
-}
-
-TEST_F(AssetManagerMockDeviceTest, exampleProjectLoadsUsingItsSavedDependencyGraph)
-{
-    GE::AssetManager assets(&m_device, &m_threadPool);
-    const auto root = std::filesystem::path(GE_TEST_RESOURCE_DIR).parent_path().parent_path();
-    auto project = YAML::LoadFile((root / "examples/project1/project1.geproj").string()).as<GE_Editor::Project>();
-    for (auto& [name, location, id, dependencies] : project.registeredAssets) {
-        std::visit([&](auto& value) { value.containerPath = root / value.containerPath; }, location);
-        assets.registerAsset(id, name, location, dependencies);
-    }
-    for (auto& scene : project.scenes) {
-        for (auto& completion : GE::loadEntityAssets(scene.ecsRegistry(), assets))
-            completion.get();
-        for (auto [mesh] : scene.ecsRegistry() | GE::ECSView<GE::MeshComponent>())
-            EXPECT_TRUE(assets.isAssetLoaded(mesh.mesh.id));
-    }
 }
 
 } // namespace

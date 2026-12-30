@@ -1,6 +1,11 @@
 #include "convert_components.hpp"
+#include "convert_asset.hpp"
 
 #include "convert_vector.hpp" // IWYU pragma: keep
+
+#include <Game-Engine/AssetHandle.hpp>
+#include <Game-Engine/Mesh.hpp>
+#include <uuid.h>
 
 #include <map>
 
@@ -181,19 +186,20 @@ struct convert<GE::LightComponent>
     static Node encode(const GE::LightComponent& rhs)
     {
         Node node;
-        node["type"] = rhs.type;
+        node["lightType"] = rhs.type;
         node["color"] = rhs.color;
         node["intentsity"] = rhs.intentsity;
         node["attenuation"] = rhs.attenuation;
         return node;
     }
 
-    static bool decode(const Node& node, GE::LightComponent& rhs)
+    static bool decode(const Node& node, GE::LightComponent& rhs, const char* typeKey = "lightType")
     {
         if (!node.IsMap())
             return false;
 
-        rhs.type = node["type"] ? node["type"].as<GE::LightComponent::Type>() : GE::LightComponent::Type::point;
+        const Node lightType = node[typeKey];
+        rhs.type = lightType ? lightType.as<GE::LightComponent::Type>() : GE::LightComponent::Type::point;
         rhs.color = node["color"] ? node["color"].as<glm::vec3>() : glm::vec3{1.0f, 1.0f, 1.0f};
         rhs.intentsity = node["intentsity"] ? node["intentsity"].as<float>() : 1.0f;
         rhs.attenuation = node["attenuation"] ? node["attenuation"].as<float>() : 0.0f;
@@ -207,16 +213,19 @@ struct convert<GE::MeshComponent>
     static Node encode(const GE::MeshComponent& rhs)
     {
         Node node;
-        node["id"] = rhs.mesh.id;
+        node["asset"] = uuids::to_string(rhs.mesh.id());
         return node;
     }
 
     static bool decode(const Node& node, GE::MeshComponent& rhs)
     {
-        if (!node.IsMap() || !node["id"])
+        if (!node.IsMap() || !node["asset"])
             return false;
 
-        rhs.mesh = GE::AssetHandle{.id = node["id"].as<GE::AssetID>()};
+        const auto id = GE_Editor::parseAssetUUID(node["asset"]);
+        if (!id)
+            return false;
+        rhs.mesh = GE::AssetHandle<GE::Mesh>{*id};
         return true;
     }
 };
@@ -284,14 +293,16 @@ struct convert<GE::ComponentVariant>
         std::visit([&](const auto& component) {
             using ComponentT = std::remove_cvref_t<decltype(component)>;
             node["type"] = std::string(ECSComponentYamlTraits<ComponentT>::name);
-            node["data"] = component;
+            const Node fields = convert<ComponentT>::encode(component);
+            for (const auto& field : fields)
+                node[field.first] = field.second;
         }, rhs);
         return node;
     }
 
     static bool decode(const Node& node, GE::ComponentVariant& rhs)
     {
-        if (!node.IsMap() || !node["type"] || !node["data"])
+        if (!node.IsMap() || !node["type"])
             return false;
 
         const auto type = node["type"].as<std::string>();
@@ -299,40 +310,57 @@ struct convert<GE::ComponentVariant>
         return GE::anyOfType<GE::ECSComponentTypes>([&]<typename ComponentT>() {
             if (type != ECSComponentYamlTraits<ComponentT>::name)
                 return false;
-            rhs = data.as<ComponentT>();
+            ComponentT component;
+            if constexpr (std::is_same_v<ComponentT, GE::LightComponent>) {
+                if (!convert<ComponentT>::decode(data ? data : node, component, data ? "type" : "lightType"))
+                    return false;
+            }
+            else if (!convert<ComponentT>::decode(data ? data : node, component))
+                return false;
+            rhs = std::move(component);
             return true;
         });
     }
 };
 
-Node convert<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>::encode(const std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>& rhs)
+Node convert<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>::encode(
+    const std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>& rhs)
 {
     Node node;
     auto& [id, components] = rhs;
-    node["entityId"] = id;
-    node["components"] = components;
+    node["id"] = id;
+    Node serializedComponents(NodeType::Sequence);
+    for (const auto& component : components)
+        serializedComponents.push_back(convert<GE::ComponentVariant>::encode(component));
+    node["components"] = serializedComponents;
     return node;
 }
 
-bool convert<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>::decode(const Node& node, std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>& rhs)
+bool convert<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>::decode(
+    const Node& node, std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>& rhs)
 {
-    if (!node.IsMap() || !node["entityId"] || !node["components"])
+    if (!node.IsMap() || !node["components"])
+        return false;
+
+    const Node entityId = node["id"] ? node["id"] : node["entityId"];
+    if (!entityId)
         return false;
 
     auto& [id, components] = rhs;
-    id = node["entityId"].as<GE::EntityID>();
+    id = entityId.as<GE::EntityID>();
     components.clear();
     if (!node["components"].IsSequence())
         return false;
     for (const Node& componentNode : node["components"])
     {
-        if (!componentNode.IsMap() || !componentNode["type"] || !componentNode["data"])
+        if (!componentNode.IsMap() || !componentNode["type"])
             return false;
 
         const std::string type = componentNode["type"].as<std::string>();
         if (type == "HierarchyComponent")
         {
-            const Node data = componentNode["data"];
+            const Node nested = componentNode["data"];
+            const Node data = nested ? nested : componentNode;
             if (!data.IsMap())
                 return false;
 
@@ -347,7 +375,10 @@ bool convert<std::pair<GE::EntityID, std::vector<GE::ComponentVariant>>>::decode
             continue;
         }
 
-        components.emplace_back(componentNode.as<GE::ComponentVariant>());
+        GE::ComponentVariant component;
+        if (!convert<GE::ComponentVariant>::decode(componentNode, component))
+            return false;
+        components.emplace_back(std::move(component));
     }
     return true;
 }
