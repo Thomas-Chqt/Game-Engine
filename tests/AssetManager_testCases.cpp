@@ -1114,6 +1114,13 @@ TEST(GltfImporterTest, namesImportedScenesFromGltfOrFilename)
     EXPECT_EQ(GE::GltfImporter(containers, noSceneDummyMeshPath()).scene().name(), "triangle_no_scene");
 }
 
+TEST(GltfImporterTest, rejectsTruncatedEmbeddedBufferBeforeMeshLoading)
+{
+    GE::AssetContainerCache containers;
+    const auto path = std::filesystem::path(GE_TEST_RESOURCE_DIR) / "triangle_truncated.gltf";
+    EXPECT_THROW(GE::GltfImporter(containers, path), std::runtime_error);
+}
+
 TEST_F(AssetManagerMockDeviceTest, loadsMultipleIndependentAssets)
 {
     AssetTestContext context(m_device, m_threadPool);

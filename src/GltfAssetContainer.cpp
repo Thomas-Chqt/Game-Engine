@@ -8,6 +8,7 @@
 #include <format>
 #include <stdexcept>
 #include <utility>
+#include <variant>
 
 namespace GE
 {
@@ -40,6 +41,25 @@ GltfAssetContainer::GltfAssetContainer(std::filesystem::path path)
     );
     if (asset.error() != fastgltf::Error::None)
         throw std::runtime_error(std::format("{}: failed to load glTF: asset error", AssetContainerBase::path().string()));
+
+    const auto& parsed = asset.get();
+    for (const auto& buffer : parsed.buffers) {
+        const bool hasDeclaredBytes = std::visit([&](const auto& source) {
+            if constexpr (requires { source.bytes.size(); })
+                return source.bytes.size() >= buffer.byteLength;
+            return false;
+        }, buffer.data);
+        if (!hasDeclaredBytes)
+            throw std::runtime_error(std::format("{}: failed to load glTF: buffer data is missing or truncated", AssetContainerBase::path().string()));
+    }
+    for (const auto& view : parsed.bufferViews) {
+        if (view.bufferIndex >= parsed.buffers.size())
+            throw std::runtime_error(std::format("{}: failed to load glTF: buffer view references a missing buffer", AssetContainerBase::path().string()));
+        const auto bufferLength = parsed.buffers.at(view.bufferIndex).byteLength;
+        if (view.byteOffset > bufferLength || view.byteLength > bufferLength - view.byteOffset)
+            throw std::runtime_error(std::format("{}: failed to load glTF: buffer view exceeds its buffer", AssetContainerBase::path().string()));
+    }
+
     m_asset = std::move(asset.get());
 }
 
