@@ -58,7 +58,6 @@ target_include_directories(Game-Engine
 # target_precompile_headers(Graphics PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/pch.hpp")
 
 target_link_libraries(Game-Engine PUBLIC
-    Graphics
     glfw
     GraphicsGLFW
     glm::glm-header-only
@@ -67,6 +66,7 @@ target_link_libraries(Game-Engine PUBLIC
     fastgltf::fastgltf
     TracyClient
     GraphicsTracy
+    Graphics
     stduuid
 )
 
