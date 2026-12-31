@@ -164,7 +164,8 @@ GltfImporter::GltfImporter(AssetContainerCache& assetContainers, const std::file
         meshIndex++;
     }
 
-    auto createEntity = [&](this auto&& self, std::size_t nodeIndex, std::optional<GE::Entity> parent) -> GE::Entity
+    // GCC 14.3 and 15.2 crash on this lambda with an explicit object parameter (this auto&& self).
+    auto createEntity = [&](auto& self, std::size_t nodeIndex, std::optional<GE::Entity> parent) -> GE::Entity
     {
         const fastgltf::Node& node = gltfAsset.nodes.at(nodeIndex);
         GE::Entity entity = m_scene.newEntity(gltfNodeName(gltfAsset, path, nodeIndex));
@@ -178,7 +179,7 @@ GltfImporter::GltfImporter(AssetContainerCache& assetContainers, const std::file
             entity.emplace<MeshComponent>(AssetHandle<Mesh>(registeredMeshes.at(*node.meshIndex)));
 
         for (std::size_t childNodeIndex : node.children)
-            self(childNodeIndex, entity);
+            self(self, childNodeIndex, entity);
 
         return entity;
     };
@@ -192,7 +193,7 @@ GltfImporter::GltfImporter(AssetContainerCache& assetContainers, const std::file
     if (!gltfScene.name.empty())
         m_scene.setName(std::string(gltfScene.name));
     for (std::size_t nodeIndex : gltfScene.nodeIndices)
-        createEntity(nodeIndex, std::nullopt).updateTransformHierarchy();
+        createEntity(createEntity, nodeIndex, std::nullopt).updateTransformHierarchy();
 }
 
 std::pair<AssetRegistry, Scene> GltfImporter::extract() &&

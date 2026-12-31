@@ -9,6 +9,9 @@
 #ifndef TEXTURETABLE_HPP
 #define TEXTURETABLE_HPP
 
+// Graphics/Sampler.hpp uses std::numeric_limits without including <limits>.
+#include <limits>
+
 #include <Graphics/CommandBuffer.hpp>
 #include <Graphics/Device.hpp>
 #include <Graphics/ParameterBlock.hpp>
