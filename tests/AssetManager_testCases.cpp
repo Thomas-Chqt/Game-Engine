@@ -60,6 +60,7 @@
 #include <thread>
 #include <utility>
 #include <variant>
+#include <ranges>
 #include <vector>
 
 namespace GE_tests
@@ -831,8 +832,8 @@ TEST_F(AssetManagerMockDeviceTest, importGltfRegistersMeshesTexturesAndMeshDepen
     const auto materialId = assetNamed(context.registry, GE::AssetType::material, "triangle#material0");
     const auto textureId = assetNamed(context.registry, GE::AssetType::texture, "triangle#texture0");
 
-    EXPECT_THAT(context.registry.get(meshId).dependencies(), testing::ElementsAre(materialId));
-    EXPECT_THAT(context.registry.get(materialId).dependencies(), testing::ElementsAre(
+    EXPECT_THAT(context.registry.get(meshId).dependencies() | std::ranges::to<std::vector>(), testing::ElementsAre(materialId));
+    EXPECT_THAT(context.registry.get(materialId).dependencies() | std::ranges::to<std::vector>(), testing::ElementsAre(
         textureId, GE::BUILT_IN_WHITE_TEXTURE_ID, GE::BUILT_IN_NORMAL_TEXTURE_ID, GE::BUILT_IN_WHITE_TEXTURE_ID
     ));
     EXPECT_EQ(context.registry.get(textureId).dependencyCount(), 0u);
@@ -906,7 +907,7 @@ TEST_F(AssetManagerMockDeviceTest, importGltfMeshWithoutMaterialDependsOnDefault
     auto& assets = context.manager;
     context.importGltf(transformedDummyMeshPath());
     const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
-    EXPECT_THAT(context.registry.get(meshId).dependencies(), testing::ElementsAre(GE::BUILT_IN_DEFAULT_MATERIAL_ID));
+    EXPECT_THAT(context.registry.get(meshId).dependencies() | std::ranges::to<std::vector>(), testing::ElementsAre(GE::BUILT_IN_DEFAULT_MATERIAL_ID));
     GE::AssetHandle<GE::Mesh> mesh(meshId, assets);
     mesh.completion().get();
     EXPECT_EQ(mesh.ressource().subMeshes.front().material.id(), GE::BUILT_IN_DEFAULT_MATERIAL_ID);
