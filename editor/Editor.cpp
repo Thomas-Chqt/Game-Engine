@@ -174,7 +174,14 @@ Editor::Editor(std::span<const char*> args)
     });
     m_editorInputContext.addInput("camera_rotate", editorCameraRotationInput);
 
-    m_editorInputContext.setInputCallback<GE::Range2DInput>("camera_move", [this](const glm::vec2& value) { m_editorCamera.onMoveInput(value); });
+    m_editorInputContext.setInputCallback<GE::Range2DInput>("camera_move", [this](const glm::vec2& value) {
+        const bool macShortcuts = ImGui::GetIO().ConfigMacOSXBehaviors;
+        const auto leftModifier = static_cast<GE::KeyboardButton>(macShortcuts ? GLFW_KEY_LEFT_SUPER : GLFW_KEY_LEFT_CONTROL);
+        const auto rightModifier = static_cast<GE::KeyboardButton>(macShortcuts ? GLFW_KEY_RIGHT_SUPER : GLFW_KEY_RIGHT_CONTROL);
+        const bool shortcutModifierDown = window().isPressed(leftModifier) || window().isPressed(rightModifier);
+        // Read the native keys before ImGui processes the frame so Select All cannot strafe the camera.
+        m_editorCamera.onMoveInput({shortcutModifierDown ? std::max(value.x, 0.0f) : value.x, value.y});
+    });
     m_editorInputContext.setInputCallback<GE::Range2DInput>("camera_rotate", [this](const glm::vec2& value) { m_editorCamera.onRotationInput(value); });
 
     pushInputContext(&m_editorInputContext);
@@ -316,6 +323,17 @@ void Editor::insertScene(const GE::Scene& source)
         assert(!meshComponent.mesh.isValid());
         meshComponent.mesh = GE::AssetHandle<GE::Mesh>(meshComponent.mesh.id(), assetManager());
     });
+}
+
+void Editor::selectAllEntities()
+{
+    m_viewportReadbackFuture = {};
+    m_viewportReadbackRequest.reset();
+    auto& registry = m_editorRootScene.ecsRegistry();
+    m_selectedEntities.clear();
+    m_selectedEntities.reserve(registry.entityCount());
+    for (auto id : registry)
+        m_selectedEntities.insert(id);
 }
 
 void Editor::reloadScriptLib()

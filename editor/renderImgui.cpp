@@ -147,6 +147,10 @@ void Editor::renderImgui(float deltaTime)
     {
         ZoneScopedN("ImGuiWindow(\"viewport\")");
 
+        const bool selectAll = !m_game && selectAllShortcut();
+        if (selectAll)
+            selectAllEntities();
+
         ImVec2 cursorPos = ImGui::GetCursorScreenPos();
         ImVec2 contentRegionAvai = ImGui::GetContentRegionAvail();
 
@@ -244,7 +248,7 @@ void Editor::renderImgui(float deltaTime)
             }
         }
 
-        if (viewportMousePosition && viewportImageClicked && m_game.has_value() == false && !toolbarHovered
+        if (viewportMousePosition && viewportImageClicked && m_game.has_value() == false && !toolbarHovered && !selectAll
             && (transformGizmoRendered == false || ImGuizmo::IsOver() == false)
             && ImGuizmo::IsUsingAny() == false
             && ImGuizmo::IsUsingViewManipulate() == false
@@ -257,6 +261,8 @@ void Editor::renderImgui(float deltaTime)
 
     if (ImGui::Begin("Scene graph"))
     {
+        if (selectAllShortcut())
+            selectAllEntities();
         renderSceneGraph(m_editorRootScene, m_selectedEntities, assetManager(), ui.sceneGraph);
     }
     ImGui::End();

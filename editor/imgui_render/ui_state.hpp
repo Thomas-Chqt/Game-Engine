@@ -27,6 +27,12 @@ inline bool toggleSelectionModifier()
     return ImGui::IsKeyDown(ImGuiKey_LeftCtrl) || ImGui::IsKeyDown(ImGuiKey_RightCtrl);
 }
 
+inline bool selectAllShortcut()
+{
+    return ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !ImGui::GetIO().WantTextInput
+        && toggleSelectionModifier() && ImGui::IsKeyPressed(ImGuiKey_A, false);
+}
+
 inline void selectEntity(std::unordered_set<GE::EntityID>& selection, GE::EntityID entity, bool toggle)
 {
     if (!toggle)

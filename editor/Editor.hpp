@@ -70,6 +70,7 @@ private:
     void processDropedFiles();
     void renderImgui(float deltaTime);
     void insertScene(const GE::Scene&);
+    void selectAllEntities();
 
     std::unique_ptr<EditorUiState> m_uiState;
 
