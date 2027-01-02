@@ -37,6 +37,7 @@
 #include <cstdint>
 #include <cctype>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <format>
 #include <functional>
@@ -122,25 +123,42 @@ void Editor::renderImgui(float deltaTime)
 
     ImGui::NewFrame();
     ImGuizmo::BeginFrame();
-
     ImGui::DockSpaceOverViewport();
 
+    const bool canRun = !m_game && m_editorRootScene.activeCamera();
+    const bool canSave = m_projectFilePath.has_value() && !m_projectFilePath->empty();
+    const auto save = [this, &ui] {
+        try {
+            saveProject();
+            ui.statusMessage = "Project saved";
+            ui.statusUntil = ImGui::GetTime() + 3.0;
+        }
+        catch (const std::exception& error) {
+            ui.statusMessage = std::format("Save failed: {}", error.what());
+            ui.statusUntil = ImGui::GetTime() + 8.0;
+        }
+    };
     if (ImGui::BeginMainMenuBar())
     {
-        const bool canRun = !m_game && m_editorRootScene.activeCamera();
+        if (ImGui::BeginMenu("File")) {
+            ImGui::MenuItem("New", nullptr, false, false);
+            ImGui::MenuItem("Open", nullptr, false, false);
+            if (ImGui::MenuItem("Save", nullptr, false, canSave)) save();
+            ImGui::EndMenu();
+        }
         menuFromPath(std::to_array<MenuItem>({
-            {"file/new",                  {}},
-            {"file/open",                 {}},
-            {"file/save",                 m_projectFilePath.has_value() && !m_projectFilePath->empty() ? [this] { saveProject(); } : std::function<void()>()},
-            {"project/properties",        [&ui]{ ui.projectPropertiesOpen = true; }},
-            {"project/reload script lib", m_scriptLibPath.has_value() && std::filesystem::exists(*m_scriptLibPath) && !m_game.has_value() ? [this]() { reloadScriptLib(); } : std::function<void()>()},
-            {"project/run",               canRun ? [this]() { startGame(); } : std::function<void()>()},
-            {"project/stop",              m_game.has_value() ? [this]() { stopGame(); } : std::function<void()>()},
-            {"debug/asset manager",       [&ui]{ ui.assetManagerWindowOpen = true; }},
-
+            {"Project/Properties",        [&ui]{ ui.projectPropertiesOpen = true; }},
+            {"Project/Reload script library", m_scriptLibPath.has_value() && std::filesystem::exists(*m_scriptLibPath) && !m_game.has_value() ? [this]() { reloadScriptLib(); } : std::function<void()>()},
+            {"Project/Run",               canRun ? [this]() { startGame(); } : std::function<void()>()},
+            {"Project/Stop",              m_game.has_value() ? [this]() { stopGame(); } : std::function<void()>()},
+            {"Debug/Asset manager",       [&ui]{ ui.assetManagerWindowOpen = true; }},
         }));
+        if (ImGui::GetTime() < ui.statusUntil) {
+            ImGui::Separator();
+            ImGui::TextUnformatted(ui.statusMessage.c_str());
+        }
+        ImGui::EndMainMenuBar();
     }
-    ImGui::EndMainMenuBar();
 
     if (ImGui::Begin("viewport"))
     {

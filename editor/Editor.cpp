@@ -286,6 +286,7 @@ void Editor::saveProject()
         throw std::runtime_error("failed to open project file for writing");
 
     file << out.c_str();
+    file.flush();
     if (!file.good())
         throw std::runtime_error("failed to write project file");
 }
