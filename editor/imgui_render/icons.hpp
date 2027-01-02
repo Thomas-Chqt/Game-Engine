@@ -11,5 +11,6 @@ void camera(ImVec2 center, float size, ImU32 color, float stroke);
 void light(ImVec2 center, float size, ImU32 color, float stroke);
 void script(ImVec2 center, float size, ImU32 color, float stroke);
 void mesh(ImVec2 center, float size, ImU32 color, float stroke);
+void scene(ImVec2 center, float size, ImU32 color, float stroke);
 void more(ImVec2 center, float spacing, float radius, ImU32 color);
 } // namespace GE_Editor::Icons

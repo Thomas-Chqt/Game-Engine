@@ -69,6 +69,16 @@ void mesh(ImVec2 center, float size, ImU32 color, float stroke)
     c.line(3,7,12,12); c.line(21,7,12,12); c.line(12,12,12,22);
 }
 
+void scene(ImVec2 center, float size, ImU32 color, float stroke)
+{
+    const Canvas c{.center=center, .size=size, .color=color, .stroke=stroke};
+    c.draw->AddRect(c.p(9,3), c.p(15,8), color, 0, 0, stroke);
+    c.draw->AddRect(c.p(2,16), c.p(8,21), color, 0, 0, stroke);
+    c.draw->AddRect(c.p(16,16), c.p(22,21), color, 0, 0, stroke);
+    c.line(12,8,12,12); c.line(5,12,19,12);
+    c.line(5,12,5,16); c.line(19,12,19,16);
+}
+
 void more(ImVec2 center, float spacing, float radius, ImU32 color)
 {
     for (int dot=-1; dot<=1; ++dot)

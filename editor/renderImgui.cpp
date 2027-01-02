@@ -9,6 +9,7 @@
 #include "Editor.hpp"
 #include "EditorTheme.hpp"
 #include "EditorUiState.hpp"
+#include "imgui_render/browser_grid.hpp"
 #include "ImGuizmo.h"
 #include "imgui_render/imgui_render.hpp"
 
@@ -43,7 +44,6 @@
 #include <string>
 #include <utility>
 
-constexpr float TILE_SIZE = 60.0f;
 constexpr float VIEW_MANIPULATE_SIZE = 64.0f;
 constexpr float VIEW_MANIPULATE_PADDING = 4.0f;
 constexpr float VIEW_MANIPULATE_ORBIT_DISTANCE = 8.0f;
@@ -101,8 +101,6 @@ void Editor::renderImgui(float deltaTime)
     TracyCZoneN(imguiNewFrameCtx, "Application::imgui new frame", true);
     gfx::imgui::newFrame(device());
     TracyCZoneEnd(imguiNewFrameCtx);
-
-    static std::filesystem::path resourceBrowserSubDir;
 
     ImGui::NewFrame();
     ImGuizmo::BeginFrame();
@@ -247,33 +245,31 @@ void Editor::renderImgui(float deltaTime)
 
     if (ImGui::Begin("Scenes"))
     {
-        ZoneScopedN("ImGuiWindow(\"Scenes\")");
+        ZoneScopedN("ImGuiWindow(Scenes)");
+        if (m_scenes.empty())
+            ImGui::TextDisabled("No reusable scenes");
         ImGui::BeginDisabled(m_game.has_value());
-        tileGrid(m_scenes, std::function([&](const GE::Scene& scene){
-            const auto sceneIndex = static_cast<std::size_t>(&scene - m_scenes.data());
-            const auto label = std::format("##scene{}", sceneIndex);
-            ImGui::BeginGroup();
-            {
-                ImGui::Button(label.c_str(), ImVec2(TILE_SIZE, TILE_SIZE));
-                if (ImGui::BeginPopupContextItem()) {
-                    if (ImGui::MenuItem("Use as root"))
-                        setRootScene(scene.snapshot());
-                    ImGui::EndPopup();
-                }
-                if (ImGui::BeginDragDropSource())
-                {
-                    ImGui::SetDragDropPayload("scene_dnd", &sceneIndex, sizeof(sceneIndex));
-                    ImGui::TextUnformatted(scene.name().c_str());
-                    ImGui::EndDragDropSource();
-                }
-                ImVec2 textMin = ImGui::GetCursorScreenPos();
-                ImVec2 textSize = {TILE_SIZE, ImGui::GetTextLineHeightWithSpacing()};
-                ImVec4 clipRect(textMin.x, textMin.y, textMin.x + textSize.x, textMin.y + textSize.y);
-                ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), textMin, ImGui::GetColorU32(ImGuiCol_Text), scene.name().c_str(), nullptr, 0.0f, &clipRect);
-                ImGui::Dummy(textSize);
+        browserGrid(static_cast<int>(m_scenes.size()), [&](int index) {
+            const auto sceneIndex = static_cast<std::size_t>(index);
+            const auto& scene = m_scenes.at(sceneIndex);
+            ImGui::PushID(index);
+            browserTile(Icons::scene);
+            if (ImGui::BeginPopupContextItem("scene_actions")) {
+                if (ImGui::MenuItem("Use as root"))
+                    setRootScene(scene.snapshot());
+                ImGui::EndPopup();
             }
-            ImGui::EndGroup();
-        }));
+            else if (ImGui::BeginDragDropSource()) {
+                ImGui::SetDragDropPayload("scene_dnd", &sceneIndex, sizeof(sceneIndex));
+                ImGui::TextUnformatted(scene.name().c_str());
+                ImGui::EndDragDropSource();
+            }
+            else {
+                ImGui::SetItemTooltip("%s", scene.name().c_str());
+            }
+            browserTileLabel(scene.name());
+            ImGui::PopID();
+        });
         ImGui::EndDisabled();
     }
     ImGui::End();

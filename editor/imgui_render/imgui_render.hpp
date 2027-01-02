@@ -140,18 +140,4 @@ void renderComponentInspector(GE::Entity, const GE::AssetRegistry&, GE::AssetMan
 
 void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selectedEntity, GE::AssetManager& assetManager, SceneGraphState&);
 
-template<typename T>
-void tileGrid(const std::ranges::range auto& items, const std::function<void(const T&)>& fn) requires std::same_as<std::ranges::range_value_t<std::remove_cvref_t<decltype(items)>>, T>
-{
-    for (const auto& item : items)
-    {
-        float posA = ImGui::GetCursorScreenPos().x;
-        fn(item);
-        ImGui::SameLine();
-        float posB = ImGui::GetCursorScreenPos().x;
-        float tileSize = posB - posA;
-        if (tileSize > ImGui::GetContentRegionAvail().x)
-            ImGui::NewLine();
-    }
-}
 }
