@@ -6,7 +6,9 @@
 #include <imgui.h>
 
 #include <array>
+#include <algorithm>
 #include <optional>
+#include <unordered_set>
 #include <vector>
 
 namespace GE_Editor
@@ -17,6 +19,20 @@ inline int resizeTextInputBuffer(ImGuiInputTextCallbackData* data)
     buffer.resize(data->BufSize);
     data->Buf = buffer.data();
     return 0;
+}
+
+inline bool toggleSelectionModifier()
+{
+    // ImGui maps Command to its Ctrl keys in macOS mode.
+    return ImGui::IsKeyDown(ImGuiKey_LeftCtrl) || ImGui::IsKeyDown(ImGuiKey_RightCtrl);
+}
+
+inline void selectEntity(std::unordered_set<GE::EntityID>& selection, GE::EntityID entity, bool toggle)
+{
+    if (!toggle)
+        selection.clear();
+    if (!selection.erase(entity))
+        selection.insert(entity);
 }
 
 struct AssetBrowserState

@@ -57,6 +57,7 @@ void Editor::renderImgui(float deltaTime)
     ZoneScopedN("Editor::renderImgui");
 
     auto& ui = *m_uiState;
+    auto& registry = m_editorRootScene.ecsRegistry();
     ImGuiIO& io = ImGui::GetIO();
     const auto [width, height] = window().size();
     const auto [framebufferWidth, framebufferHeight] = window().frameBufferSize();
@@ -205,20 +206,23 @@ void Editor::renderImgui(float deltaTime)
             glm::mat4x4 projectionMatrix = m_editorCamera.projectionMatrix(aspectRatio);
             ImGuizmo::SetDrawlist();
 
-            if (m_selectedEntity.has_value() && m_selectedEntity->has<GE::TransformComponent>()) {
-                GE::TransformComponent& transformComponent = m_selectedEntity->get<GE::TransformComponent>();
+            auto selectedEntity = m_selectedEntities.size() == 1
+                ? std::optional{GE::Entity{&registry, *m_selectedEntities.begin()}}
+                : std::nullopt;
+            if (selectedEntity && selectedEntity->has<GE::TransformComponent>()) {
+                GE::TransformComponent& transformComponent = selectedEntity->get<GE::TransformComponent>();
                 constexpr std::array<ImGuizmo::OPERATION, 3> operations = {ImGuizmo::TRANSLATE, ImGuizmo::ROTATE, ImGuizmo::SCALE};
                 const auto operation = operations.at(static_cast<int>(ui.gizmoSettings.tool));
                 const auto mode = ui.gizmoSettings.space == GizmoSpace::world ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
                 if (ImGuizmo::Manipulate(glm::value_ptr(viewMatrix), glm::value_ptr(projectionMatrix), operation, mode, glm::value_ptr(transformComponent.worldTransform))) {
                     glm::mat4x4 localTransform = transformComponent.worldTransform;
-                    auto parent = m_selectedEntity->parent();
+                    auto parent = selectedEntity->parent();
                     if (parent.has_value() && parent->has<GE::TransformComponent>())
                         localTransform = glm::inverse(parent->worldTransform()) * transformComponent.worldTransform;
                     [[maybe_unused]] glm::vec3 skew;
                     [[maybe_unused]] glm::vec4 perspective;
                     glm::decompose(localTransform, transformComponent.scale, transformComponent.rotation, transformComponent.position, skew, perspective);
-                    m_selectedEntity->updateTransformHierarchy();
+                    selectedEntity->updateTransformHierarchy();
                 }
                 transformGizmoRendered = true;
             }
@@ -246,14 +250,14 @@ void Editor::renderImgui(float deltaTime)
             && ImGuizmo::IsUsingViewManipulate() == false
             && ImGuizmo::IsViewManipulateHovered() == false)
         {
-            m_viewportReadbackRequest = viewportMousePosition;
+            m_viewportReadbackRequest = ViewportReadbackRequest{*viewportMousePosition, toggleSelectionModifier()};
         }
     }
     ImGui::End();
 
     if (ImGui::Begin("Scene graph"))
     {
-        renderSceneGraph(m_editorRootScene, m_selectedEntity, assetManager(), ui.sceneGraph);
+        renderSceneGraph(m_editorRootScene, m_selectedEntities, assetManager(), ui.sceneGraph);
     }
     ImGui::End();
 
@@ -349,11 +353,14 @@ void Editor::renderImgui(float deltaTime)
     if (ImGui::Begin("Entity inspector"))
     {
         ZoneScopedN("EntityInspectorWindow");
-        if (!m_selectedEntity)
+        if (m_selectedEntities.empty())
             ImGui::TextUnformatted("No entity selected");
+        else if (m_selectedEntities.size() > 1)
+            ImGui::Text("%zu entities selected", m_selectedEntities.size());
         else
         {
-            renderComponentInspector(*m_selectedEntity, assetRegistry(), assetManager(), m_scriptLibrary.has_value() ? &m_scriptLibrary.value() : nullptr, ui.componentInspector);
+            renderComponentInspector(GE::Entity{&registry, *m_selectedEntities.begin()}, assetRegistry(), assetManager(),
+                m_scriptLibrary.has_value() ? &m_scriptLibrary.value() : nullptr, ui.componentInspector);
         }
     }
     ImGui::End();

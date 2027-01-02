@@ -31,6 +31,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -89,13 +90,19 @@ private:
 
     EditorCamera m_editorCamera;
     GE::Scene m_editorRootScene;
-    std::optional<GE::Entity> m_selectedEntity;
+    std::unordered_set<GE::EntityID> m_selectedEntities;
 
     std::optional<GE::Game> m_game;
 
     std::pair<uint32_t, uint32_t> m_viewportSize = {0, 0};
-    std::optional<std::pair<uint32_t, uint32_t>> m_viewportReadbackRequest;
+    struct ViewportReadbackRequest
+    {
+        std::pair<uint32_t, uint32_t> mousePosition;
+        bool toggleSelection;
+    };
+    std::optional<ViewportReadbackRequest> m_viewportReadbackRequest;
     std::future<std::optional<GE::EntityID>> m_viewportReadbackFuture;
+    bool m_viewportReadbackToggleSelection = false;
 
     std::optional<GE::ScriptLibrary> m_scriptLibrary;
 

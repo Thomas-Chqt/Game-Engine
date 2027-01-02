@@ -195,10 +195,11 @@ void Editor::onUpdate(float deltaTime)
 
     if (m_viewportReadbackFuture.valid() && m_viewportReadbackFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         auto value = m_viewportReadbackFuture.get();
-        if (!value || !m_editorRootScene.ecsRegistry().isValidEntityID(*value))
-            m_selectedEntity.reset();
-        else
-            m_selectedEntity = GE::Entity{&m_editorRootScene.ecsRegistry(), *value};
+        auto& registry = m_editorRootScene.ecsRegistry();
+        if (value && registry.isValidEntityID(*value))
+            selectEntity(m_selectedEntities, *value, m_viewportReadbackToggleSelection);
+        else if (!m_viewportReadbackToggleSelection)
+            m_selectedEntities.clear();
     }
 
     renderImgui(deltaTime);
@@ -241,7 +242,8 @@ void Editor::loadProject(Project&& project)
 
     m_editorCamera = project.editorCamera;
     setRootScene(std::move(project.rootScene));
-    m_selectedEntity = project.selectedEntityId.transform([&](GE::EntityID id){ return GE::Entity{&m_editorRootScene.ecsRegistry(), id}; });
+    if (project.selectedEntityId && m_editorRootScene.ecsRegistry().isValidEntityID(*project.selectedEntityId))
+        m_selectedEntities.insert(*project.selectedEntityId);
 
 
     ImGui::LoadIniSettingsFromMemory(project.imguiSettings.c_str());
@@ -268,7 +270,7 @@ void Editor::saveProject()
         .rootScene = m_editorRootScene.snapshot(),
 
         .editorCamera = m_editorCamera,
-        .selectedEntityId = m_selectedEntity.transform([](const GE::Entity& entity){ return entity.entityId; }),
+        .selectedEntityId = m_selectedEntities.size() == 1 ? std::optional{*m_selectedEntities.begin()} : std::nullopt,
 
         .imguiSettings = ImGui::SaveIniSettingsToMemory(),
     };
@@ -298,7 +300,7 @@ void Editor::setRootScene(GE::Scene scene)
     m_uiState->sceneGraph = {};
     m_viewportReadbackFuture = {};
     m_viewportReadbackRequest.reset();
-    m_selectedEntity.reset();
+    m_selectedEntities.clear();
     m_editorRootScene = std::move(scene);
     GE::loadEntityAssets(m_editorRootScene.ecsRegistry(), assetManager());
 }
@@ -469,8 +471,9 @@ void Editor::recordFrameGraph(GE::FrameGraphBuilder& builder)
             }
         });
 
+        m_viewportReadbackToggleSelection = m_viewportReadbackRequest->toggleSelection;
         m_viewportReadbackFuture = builder.readback(readBackBuffer, [
-            mousePos=*m_viewportReadbackRequest,
+            mousePos=m_viewportReadbackRequest->mousePosition,
             viewportSize=m_viewportSize,
             pickingEntities = std::move(pickingEntities)
         ](std::span<std::byte> bytes) -> std::optional<GE::EntityID> {

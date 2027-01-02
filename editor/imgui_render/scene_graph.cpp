@@ -18,6 +18,7 @@
 #include <optional>
 #include <string>
 #include <ranges>
+#include <unordered_set>
 #include <vector>
 
 namespace GE_Editor
@@ -95,13 +96,14 @@ void reparentKeepingWorldTransform(GE::Entity& entity, std::optional<GE::Entity>
     entity.updateTransformHierarchy();
 }
 
-bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity, SceneGraphState& rename)
+bool sceneGrapRow(GE::Entity& entity, std::unordered_set<GE::EntityID>& selection, SceneGraphState& rename)
 {
     ZoneScoped;
     bool node_open = false;
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen;
 
-    if (selectedEntity == entity)
+    const bool selected = selection.contains(entity.entityId);
+    if (selected)
         flags |= ImGuiTreeNodeFlags_Selected;
 
     const bool editing = rename.entity == entity;
@@ -117,10 +119,13 @@ bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity,
     const bool clicked = ImGui::IsItemClicked();
     const bool doubleClickedName = ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)
         && ImGui::GetMousePos().x >= rowMin.x + ImGui::GetTreeNodeToLabelSpacing();
-    if (!editing && doubleClickedName) {
+    const bool toggle = toggleSelectionModifier();
+    if (!editing && !toggle && doubleClickedName) {
         rename.begin(entity);
-        selectedEntity = entity;
+        selectEntity(selection, entity.entityId, false);
     }
+    else if (clicked && !editing)
+        selectEntity(selection, entity.entityId, toggle);
 
     if (rename.entity != entity && ImGui::BeginDragDropSource())
     {
@@ -141,27 +146,23 @@ bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity,
         ImGui::EndDragDropTarget();
     }
 
-    if (clicked) selectedEntity = entity;
-
     if (rename.entity != entity && ImGui::BeginPopupContextItem())
     {
         bool destroyed = false;
         std::vector<MenuItem> items = {
-            {"Rename", [&] { rename.begin(entity); selectedEntity = entity; }},
+            {"Rename", [&] { rename.begin(entity); selectEntity(selection, entity.entityId, false); }},
             {"Delete", [&] {
-                if (selectedEntity && entity == *selectedEntity)
-                    selectedEntity = std::nullopt;
+                selection.erase(entity.entityId);
                 entity.destroy();
                 destroyed = true;
             }},
         };
         if (entity.hasChild()) {
             items.emplace_back("Delete all", [&] {
-                auto cascadeDestroy = [&selectedEntity](this auto&& self, GE::Entity entity) -> void {
+                auto cascadeDestroy = [&selection](this auto&& self, GE::Entity entity) -> void {
                     for (auto& child : entity.children())
                         self(child);
-                    if (selectedEntity && entity == *selectedEntity)
-                        selectedEntity = std::nullopt;
+                    selection.erase(entity.entityId);
                     entity.destroy();
                 };
                 cascadeDestroy(entity);
@@ -182,7 +183,7 @@ bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity,
     if (node_open && entity.hasChild())
     {
         for (auto& child : entity.children()) {
-            if (sceneGrapRow(child, selectedEntity, rename))
+            if (sceneGrapRow(child, selection, rename))
                 ImGui::TreePop();
         }
     }
@@ -192,7 +193,7 @@ bool sceneGrapRow(GE::Entity& entity, std::optional<GE::Entity>& selectedEntity,
 
 } // namespace
 
-void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selectedEntity, GE::AssetManager& assetManager, SceneGraphState& rename)
+void renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& selection, GE::AssetManager& assetManager, SceneGraphState& rename)
 {
     ZoneScoped;
     ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, Theme::hierarchyIndentSpacing);
@@ -211,7 +212,7 @@ void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selecte
 
         TracyCZoneN(TracyCZoneN_b, "render_graph_rows", true);
         for (auto entity : rootEntities) {
-            if (sceneGrapRow(entity, selectedEntity, rename))
+            if (sceneGrapRow(entity, selection, rename))
                 ImGui::TreePop();
         }
         TracyCZoneEnd(TracyCZoneN_b);
@@ -224,19 +225,19 @@ void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selecte
                     GE::Entity newEntity = editedScene.newEntity("cube");
                     newEntity.emplace<GE::TransformComponent>();
                     newEntity.emplace<GE::MeshComponent>(GE::AssetHandle<GE::Mesh>(GE::BUILT_IN_CUBE_ID, assetManager));
-                    selectedEntity = newEntity;
+                    selectEntity(selection, newEntity.entityId, false);
                 }},
                 {"Add/Light", [&] {
                     GE::Entity newEntity = editedScene.newEntity("light");
                     newEntity.emplace<GE::TransformComponent>();
                     newEntity.emplace<GE::LightComponent>();
-                    selectedEntity = newEntity;
+                    selectEntity(selection, newEntity.entityId, false);
                 }},
                 {"Add/Camera", [&] {
                     GE::Entity newEntity = editedScene.newEntity("camera");
                     newEntity.emplace<GE::TransformComponent>();
                     newEntity.emplace<GE::CameraComponent>();
-                    selectedEntity = newEntity;
+                    selectEntity(selection, newEntity.entityId, false);
                 }}
             }));
             ImGui::EndPopup();

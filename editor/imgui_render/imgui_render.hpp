@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <array>
 
 #include <glm/glm.hpp>
@@ -140,6 +141,6 @@ struct SceneGraphState;
 
 void renderComponentInspector(GE::Entity, const GE::AssetRegistry&, GE::AssetManager&, const GE::ScriptLibrary*, ComponentInspectorState&);
 
-void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selectedEntity, GE::AssetManager& assetManager, SceneGraphState&);
+void renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& selection, GE::AssetManager& assetManager, SceneGraphState&);
 
 }
