@@ -382,6 +382,7 @@ void Editor::processDropedFiles()
                 GE::GltfImporter importer(assetContainers(), droppedFile.value());
                 // TODO : let user inspect the file and choose what need to be imported
                 auto [registry, scene] = std::move(importer).extract();
+                scene.setName(droppedFile->stem().string());
                 assetRegistry().insert(std::move(registry));
                 m_scenes.push_back(std::move(scene));
             }
