@@ -22,7 +22,8 @@
 #include <Game-Engine/Entity.hpp>
 
 #include <future>
-#include <imgui.h>
+#include <functional>
+#include <memory>
 
 #include <cassert>
 #include <cstdint>
@@ -35,6 +36,8 @@
 
 namespace GE_Editor
 {
+
+struct EditorUiState;
 
 class Editor : public GE::Application
 {
@@ -59,13 +62,15 @@ public:
     void startGame();
     void stopGame();
 
-    ~Editor() override = default;
+    ~Editor() override;
 
 private:
     void setPrimaryInputContext(GE::InputContext&);
     void processDropedFiles();
     void renderImgui(float deltaTime);
     void insertScene(const GE::Scene&);
+
+    std::unique_ptr<EditorUiState> m_uiState;
 
     std::unique_ptr<void, std::function<void(void*)>> m_imguiGuard;
 

@@ -8,6 +8,7 @@
 
 #include "Editor.hpp"
 #include "EditorTheme.hpp"
+#include "EditorUiState.hpp"
 #include "ImGuizmo.h"
 #include "imgui_render/imgui_render.hpp"
 
@@ -40,10 +41,8 @@
 #include <format>
 #include <functional>
 #include <optional>
-#include <memory>
 #include <string>
 #include <utility>
-#include <variant>
 
 constexpr float TILE_SIZE = 60.0f;
 constexpr float VIEW_MANIPULATE_SIZE = 64.0f;
@@ -72,6 +71,7 @@ void Editor::renderImgui(float deltaTime)
 {
     ZoneScopedN("Editor::renderImgui");
 
+    auto& ui = *m_uiState;
     ImGuiIO& io = ImGui::GetIO();
     const auto [width, height] = window().size();
     const auto [framebufferWidth, framebufferHeight] = window().frameBufferSize();
@@ -118,8 +118,6 @@ void Editor::renderImgui(float deltaTime)
     gfx::imgui::newFrame(device());
     TracyCZoneEnd(imguiNewFrameCtx);
 
-    static bool projectPropertiesOpen = false;
-    static bool assetManagerWindowOpen = false;
     static std::filesystem::path resourceBrowserSubDir;
 
     ImGui::NewFrame();
@@ -134,11 +132,11 @@ void Editor::renderImgui(float deltaTime)
             {"file/new",                  {}},
             {"file/open",                 {}},
             {"file/save",                 m_projectFilePath.has_value() && !m_projectFilePath->empty() ? [this] { saveProject(); } : std::function<void()>()},
-            {"project/properties",        []{ projectPropertiesOpen = true; }},
+            {"project/properties",        [&ui]{ ui.projectPropertiesOpen = true; }},
             {"project/reload script lib", m_scriptLibPath.has_value() && std::filesystem::exists(*m_scriptLibPath) && !m_game.has_value() ? [this]() { reloadScriptLib(); } : std::function<void()>()},
             {"project/run",               canRun ? [this]() { startGame(); } : std::function<void()>()},
             {"project/stop",              m_game.has_value() ? [this]() { stopGame(); } : std::function<void()>()},
-            {"debug/asset manager",       []{ assetManagerWindowOpen = true; }},
+            {"debug/asset manager",       [&ui]{ ui.assetManagerWindowOpen = true; }},
 
         }));
     }
@@ -147,7 +145,6 @@ void Editor::renderImgui(float deltaTime)
     if (ImGui::Begin("viewport"))
     {
         ZoneScopedN("ImGuiWindow(\"viewport\")");
-        static std::variant<std::string, uint64_t> textureIdPlaceholder = std::string("viewportBackBuffer");
 
         ImVec2 cursorPos = ImGui::GetCursorScreenPos();
         ImVec2 contentRegionAvai = ImGui::GetContentRegionAvail();
@@ -157,7 +154,7 @@ void Editor::renderImgui(float deltaTime)
         uint32_t newWidth = contentRegionAvai.x <= 0 ? 1 : static_cast<uint32_t>(contentRegionAvai.x);
         uint32_t newHeight = contentRegionAvai.y <= 0 ? 1 : static_cast<uint32_t>(contentRegionAvai.y);
 
-        ImGui::Image(&textureIdPlaceholder, contentRegionAvai);
+        ImGui::Image(&ui.viewportTexture, contentRegionAvai);
         const bool viewportImageClicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
 
         std::optional<std::pair<uint32_t, uint32_t>> viewportMousePosition;
@@ -280,12 +277,12 @@ void Editor::renderImgui(float deltaTime)
     }
     ImGui::End();
 
-    if (assetManagerWindowOpen)
+    if (ui.assetManagerWindowOpen)
     {
         ImGuiViewport* viewport = ImGui::GetMainViewport();
         ImGui::SetNextWindowSize(ImVec2(viewport->Size.x * 0.65f, viewport->Size.y * 0.45f), ImGuiCond_FirstUseEver);
 
-        if (ImGui::Begin("Asset manager", &assetManagerWindowOpen))
+        if (ImGui::Begin("Asset manager", &ui.assetManagerWindowOpen))
             renderAssetManagerDebugWindow(assetRegistry(), assetManager());
         ImGui::End();
     }
@@ -334,7 +331,7 @@ void Editor::renderImgui(float deltaTime)
     }
     ImGui::End();
 
-    if (projectPropertiesOpen)
+    if (ui.projectPropertiesOpen)
     {
         ImGuiViewport* viewport = ImGui::GetMainViewport();
         const ImVec2 windowSize(viewport->Size.x * 0.42f, viewport->Size.y * 0.70f);
@@ -345,7 +342,7 @@ void Editor::renderImgui(float deltaTime)
         );
         ImGui::SetNextWindowSize(windowSize, ImGuiCond_Appearing);
 
-        if (ImGui::Begin("Project properties", &projectPropertiesOpen, ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse))
+        if (ImGui::Begin("Project properties", &ui.projectPropertiesOpen, ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse))
         {
             EditableProjectProperties properties{
                 .projectName = m_projectName,
@@ -353,7 +350,7 @@ void Editor::renderImgui(float deltaTime)
                 .scriptLibPath = m_scriptLibPath,
                 .inputs = m_gameInputs
             };
-            projectPropertiesOpen = renderPropertiesWindow(properties);
+            ui.projectPropertiesOpen = renderPropertiesWindow(properties);
         }
         ImGui::End();
     }

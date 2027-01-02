@@ -9,6 +9,7 @@
 
 #include "Editor.hpp"
 #include "EditorTheme.hpp"
+#include "EditorUiState.hpp"
 #include "Game-Engine/AssetHandle.hpp"
 #include "Project.hpp"
 #include "yaml_convert/convert_project.hpp"
@@ -107,6 +108,7 @@ std::expected<Project, std::string> loadProjectFile(const std::filesystem::path&
 }
 
 Editor::Editor(std::span<const char*> args)
+    : m_uiState(std::make_unique<EditorUiState>())
 {
     ImGui::CreateContext();
     Theme::apply();
@@ -341,6 +343,8 @@ void Editor::stopGame()
     setPrimaryInputContext(m_editorInputContext);
     m_game.reset();
 }
+
+Editor::~Editor() = default;
 
 void Editor::setPrimaryInputContext(GE::InputContext& inputContext)
 {
