@@ -265,7 +265,8 @@ void Editor::renderImgui(float deltaTime)
     {
         if (selectAllShortcut())
             selectAllEntities();
-        renderSceneGraph(m_editorRootScene, m_selectedEntities, assetManager(), ui.sceneGraph);
+        if (auto scene = renderSceneGraph(m_editorRootScene, m_selectedEntities, assetManager(), ui.sceneGraph))
+            m_scenes.push_back(std::move(*scene));
     }
     ImGui::End();
 

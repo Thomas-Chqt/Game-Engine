@@ -121,6 +121,41 @@ std::vector<GE::Entity> selectedRoots(GE::Scene& scene, const std::unordered_set
         }) | std::ranges::to<std::vector>();
 }
 
+GE::Scene createSceneFromSelection(const GE::Scene& source, const std::unordered_set<GE::EntityID>& selection)
+{
+    auto scene = source.snapshot();
+    auto roots = selectedRoots(scene, selection);
+    assert(!roots.empty());
+
+    const auto first = roots.front();
+    scene.setName(roots.size() == 1 && first.has<GE::NameComponent>() && !first.name().empty()
+        ? first.name() : "New scene");
+
+    std::unordered_set<GE::EntityID> keep;
+    const auto keepSubtree = [&](this auto&& self, GE::Entity entity) -> void {
+        keep.insert(entity.entityId);
+        for (auto child = entity.firstChild(); child; child = child->nextChild())
+            self(*child);
+    };
+    for (auto& root : roots) {
+        if (root.hasParent())
+            reparentKeepingWorldTransform(root, std::nullopt);
+        keepSubtree(root);
+    }
+
+    if (auto camera = scene.activeCamera(); camera && !keep.contains(camera->entityId))
+        scene.setActiveCamera(std::nullopt);
+
+    // The retained subtrees are detached. Erasing a registry ID only invalidates its own iterator.
+    auto& registry = scene.ecsRegistry();
+    for (auto it = registry.begin(); it != registry.end();) {
+        const auto id = *it++;
+        if (!keep.contains(id))
+            registry.deleteEntityID(id);
+    }
+    return scene;
+}
+
 void groupSelection(GE::Scene& scene, std::unordered_set<GE::EntityID>& selection)
 {
     auto roots = selectedRoots(scene, selection);
@@ -163,7 +198,7 @@ void deleteSelection(GE::Scene& scene, std::unordered_set<GE::EntityID>& selecti
     selection.clear();
 }
 
-enum class SelectionAction { none, group, erase };
+enum class SelectionAction { none, group, erase, createScene };
 
 bool sceneGrapRow(GE::Entity& entity, std::unordered_set<GE::EntityID>& selection, SceneGraphState& rename, SelectionAction& selectionAction)
 {
@@ -227,6 +262,9 @@ bool sceneGrapRow(GE::Entity& entity, std::unordered_set<GE::EntityID>& selectio
         };
         if (selected && selection.size() > 1)
             items.emplace_back("Group", [&] { selectionAction = SelectionAction::group; });
+        if (selected)
+            items.emplace_back("Create scene from selection", [&] { selectionAction = SelectionAction::createScene; });
+
         menuFromPath(items);
 
         ImGui::EndPopup();
@@ -247,7 +285,8 @@ bool sceneGrapRow(GE::Entity& entity, std::unordered_set<GE::EntityID>& selectio
 
 } // namespace
 
-void renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& selection, GE::AssetManager& assetManager, SceneGraphState& rename)
+std::optional<GE::Scene> renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& selection,
+    GE::AssetManager& assetManager, SceneGraphState& rename)
 {
     ZoneScoped;
     ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, Theme::hierarchyIndentSpacing);
@@ -299,6 +338,8 @@ void renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& 
                 selectionAction = SelectionAction::group;
             if (!selection.empty() && ImGui::MenuItem("Delete"))
                 selectionAction = SelectionAction::erase;
+            if (!selection.empty() && ImGui::MenuItem("Create scene from selection"))
+                selectionAction = SelectionAction::createScene;
             ImGui::EndPopup();
         }
         ImGui::EndChild();
@@ -313,11 +354,14 @@ void renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& 
         }
         ImGui::EndDragDropTarget();
     }
+    ImGui::PopStyleVar();
     if (selectionAction == SelectionAction::group)
         groupSelection(editedScene, selection);
     else if (selectionAction == SelectionAction::erase)
         deleteSelection(editedScene, selection);
-    ImGui::PopStyleVar();
+    else if (selectionAction == SelectionAction::createScene)
+        return createSceneFromSelection(editedScene, selection);
+    return std::nullopt;
 }
 
 }

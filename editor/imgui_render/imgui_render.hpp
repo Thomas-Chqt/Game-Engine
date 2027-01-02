@@ -141,6 +141,7 @@ struct SceneGraphState;
 
 void renderComponentInspector(GE::Entity, const GE::AssetRegistry&, GE::AssetManager&, const GE::ScriptLibrary*, ComponentInspectorState&);
 
-void renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& selection, GE::AssetManager& assetManager, SceneGraphState&);
+std::optional<GE::Scene> renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& selection,
+    GE::AssetManager& assetManager, SceneGraphState&);
 
 }
