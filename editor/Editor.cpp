@@ -169,28 +169,23 @@ Editor::Editor(std::span<const char*> args)
     });
     m_editorInputContext.addInput("camera_rotate", editorCameraRotationInput);
 
-    m_editorInputContext.setInputCallback<GE::Range2DInput>("camera_move", [this](const glm::vec2& value) { m_editorCamera.onMoveInput(value); }) ;
+    m_editorInputContext.setInputCallback<GE::Range2DInput>("camera_move", [this](const glm::vec2& value) { m_editorCamera.onMoveInput(value); });
     m_editorInputContext.setInputCallback<GE::Range2DInput>("camera_rotate", [this](const glm::vec2& value) { m_editorCamera.onRotationInput(value); });
 
     pushInputContext(&m_editorInputContext);
     pushInputContext(&m_imguiInputContext);
 }
 
-void Editor::onUpdate()
+void Editor::onUpdate(float deltaTime)
 {
     ZoneScopedN("Editor::onUpdate");
+    m_editorCamera.onUpdate(deltaTime);
     processDropedFiles();
 
     if (m_game.has_value())
     {
         ZoneScopedN("Editor::game update");
-        // game update
-        // TODO ? maybe move into game class
-        for (auto [scriptComponent] : m_game->rootScene().ecsRegistry() | GE::ECSView<GE::ScriptComponent>())
-        {
-            if (scriptComponent.instance)
-                scriptComponent.instance->onUpdate();
-        }
+        m_game->update(deltaTime);
     }
 
     if (m_viewportReadbackFuture.valid() && m_viewportReadbackFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -201,7 +196,7 @@ void Editor::onUpdate()
             m_selectedEntity = GE::Entity{&m_editorRootScene.ecsRegistry(), *value};
     }
 
-    renderImgui();
+    renderImgui(deltaTime);
 }
 
 void Editor::onEvent(GE::Event& event)

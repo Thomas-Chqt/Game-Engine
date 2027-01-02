@@ -24,7 +24,7 @@ class Rotating final : public GE::Script
         m_entity = entity;
     }
 
-    void onUpdate() override
+    void onUpdate(float) override
     {
         assert(m_entity.has_value());
         auto& transform = m_entity->get<GE::TransformComponent>();

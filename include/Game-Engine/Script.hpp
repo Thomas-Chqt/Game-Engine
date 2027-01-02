@@ -39,7 +39,7 @@ public:
     Script(Script&&) = delete;
 
     virtual void setup(Entity&, Game&) {}
-    virtual void onUpdate() {}
+    virtual void onUpdate(float deltaTime) {}
     virtual void teardown(Entity&, Game&) {}
 
     virtual ~Script() = default;

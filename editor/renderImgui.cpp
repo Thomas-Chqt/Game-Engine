@@ -34,7 +34,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cctype>
-#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -68,7 +67,7 @@ template<> struct EditableEntityComponentTraits<GE::MeshComponent>      { static
 namespace GE_Editor
 {
 
-void Editor::renderImgui()
+void Editor::renderImgui(float deltaTime)
 {
     ZoneScopedN("Editor::renderImgui");
 
@@ -81,13 +80,7 @@ void Editor::renderImgui()
         height > 0 ? static_cast<float>(framebufferHeight) / static_cast<float>(height) : 1.0f
     );
 
-    static std::chrono::steady_clock::time_point previousFrameTime;
-    const auto currentTime = std::chrono::steady_clock::now();
-    const float elapsedTime = previousFrameTime == std::chrono::steady_clock::time_point{}
-        ? 1.0f / 60.0f
-        : std::chrono::duration<float>(currentTime - previousFrameTime).count();
-    io.DeltaTime = std::max(elapsedTime, 0.00001f);
-    previousFrameTime = currentTime;
+    io.DeltaTime = std::max(deltaTime, 0.00001f);
 
     if (io.WantSetMousePos)
         window().setCursorPos(io.MousePos.x, io.MousePos.y);

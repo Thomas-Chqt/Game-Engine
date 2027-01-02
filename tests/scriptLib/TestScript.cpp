@@ -3,6 +3,8 @@
 #include <Game-Engine/Game.hpp>
 #include <Game-Engine/Script.hpp>
 
+#include <optional>
+
 class TestScript final : public GE::Script
 {
     GE_SCRIPT(TestScript, "TestScript");
@@ -13,14 +15,15 @@ class TestScript final : public GE::Script
     void setup(GE::Entity& entity, GE::Game& game) override
     {
         (void)game;
-        wasSetup = entity.has<GE::TransformComponent>();
+        if (entity.has<GE::TransformComponent>())
+            m_entity = entity;
     }
 
-    void onUpdate() override
+    void onUpdate(float deltaTime) override
     {
-        updateCount++;
+        if (m_entity)
+            m_entity->get<GE::TransformComponent>().position.x += deltaTime;
     }
 
-    bool wasSetup = false;
-    int64_t updateCount = 0;
+    std::optional<GE::Entity> m_entity;
 };

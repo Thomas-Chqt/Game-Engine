@@ -53,7 +53,7 @@ public:
     void pushInputContext(InputContext*);
     void popInputContext();
 
-    virtual void onUpdate() = 0;
+    virtual void onUpdate(float deltaTime) = 0;
     virtual void onEvent(Event&) = 0;
 
     virtual void recordFrameGraph(FrameGraphBuilder&) = 0;

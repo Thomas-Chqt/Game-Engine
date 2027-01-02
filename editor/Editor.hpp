@@ -45,7 +45,7 @@ public:
 
     Editor(std::span<const char*> args);
 
-    void onUpdate() override;
+    void onUpdate(float deltaTime) override;
     void onEvent(GE::Event& event) override;
 
     void recordFrameGraph(GE::FrameGraphBuilder&) override;
@@ -64,7 +64,7 @@ public:
 private:
     void setPrimaryInputContext(GE::InputContext&);
     void processDropedFiles();
-    void renderImgui();
+    void renderImgui(float deltaTime);
     void insertScene(const GE::Scene&);
 
     std::unique_ptr<void, std::function<void(void*)>> m_imguiGuard;
