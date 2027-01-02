@@ -139,7 +139,7 @@ void menuFromPath(MenuItemRange auto&& items, int offset = 0)
 struct ComponentInspectorState;
 struct SceneGraphState;
 
-void renderComponentInspector(GE::Entity, const GE::AssetRegistry&, GE::AssetManager&, const GE::ScriptLibrary*, ComponentInspectorState&);
+void renderComponentInspector(GE::Scene&, GE::Entity, const GE::AssetRegistry&, GE::AssetManager&, const GE::ScriptLibrary*, ComponentInspectorState&);
 
 std::optional<GE::Scene> renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& selection,
     GE::AssetManager& assetManager, SceneGraphState&);

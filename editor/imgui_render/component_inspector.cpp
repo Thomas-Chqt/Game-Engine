@@ -64,6 +64,22 @@ bool componentHeader(bool reveal, bool& remove)
     return open && !remove;
 }
 
+void renderMainCameraControl(GE::Scene& scene, GE::Entity entity)
+{
+    if (scene.activeCamera() == entity) {
+        ImGui::TextUnformatted("Main camera");
+        return;
+    }
+
+    const bool hasTransform = entity.has<GE::TransformComponent>();
+    ImGui::BeginDisabled(!hasTransform);
+    if (ImGui::Button("Make main camera"))
+        scene.setActiveCamera(entity.entityId);
+    if (!hasTransform && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort))
+        ImGui::SetTooltip("Add a Transform component first.");
+    ImGui::EndDisabled();
+}
+
 std::string lower(std::string value)
 {
     std::ranges::transform(value, value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -130,7 +146,8 @@ int componentPicker(const std::array<bool, componentCount>& added, ComponentInsp
 }
 } // namespace
 
-void renderComponentInspector(GE::Entity entity, const GE::AssetRegistry& registry, GE::AssetManager& assets, const GE::ScriptLibrary* scripts, ComponentInspectorState& state)
+void renderComponentInspector(GE::Scene& scene, GE::Entity entity, const GE::AssetRegistry& registry, GE::AssetManager& assets,
+    const GE::ScriptLibrary* scripts, ComponentInspectorState& state)
 {
     // Scope expansion and popup state to the entity, so selection changes do not affect another entity's cards.
     ImGui::PushID(uuids::to_string(entity.entityId).c_str());
@@ -144,9 +161,18 @@ void renderComponentInspector(GE::Entity entity, const GE::AssetRegistry& regist
         const int i = index++;
         if (!entity.has<ComponentT>()) return;
         bool remove = false;
-        if (componentHeader<ComponentT>(reveal==i, remove))
+        if (componentHeader<ComponentT>(reveal==i, remove)) {
             componentEditWidget<ComponentT>(entity, registry, assets, scripts);
-        if (remove) entity.remove<ComponentT>();
+            if constexpr (std::same_as<ComponentT, GE::CameraComponent>)
+                renderMainCameraControl(scene, entity);
+        }
+        if (remove) {
+            if constexpr (std::same_as<ComponentT, GE::CameraComponent> || std::same_as<ComponentT, GE::TransformComponent>) {
+                if (scene.activeCamera() == entity)
+                    scene.setActiveCamera(std::nullopt);
+            }
+            entity.remove<ComponentT>();
+        }
         added.at(i) = entity.has<ComponentT>();
     });
     reveal = -1;

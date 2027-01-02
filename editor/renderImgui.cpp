@@ -360,7 +360,7 @@ void Editor::renderImgui(float deltaTime)
             ImGui::Text("%zu entities selected", m_selectedEntities.size());
         else
         {
-            renderComponentInspector(GE::Entity{&registry, *m_selectedEntities.begin()}, assetRegistry(), assetManager(),
+            renderComponentInspector(m_editorRootScene, GE::Entity{&registry, *m_selectedEntities.begin()}, assetRegistry(), assetManager(),
                 m_scriptLibrary.has_value() ? &m_scriptLibrary.value() : nullptr, ui.componentInspector);
         }
     }
