@@ -1194,11 +1194,13 @@ TEST_F(AssetManagerMockDeviceTest, transformedMeshAssetLoadsMeshGeometryWithoutN
     EXPECT_EQ(material.baseColor, glm::vec4(1.0f));
 }
 
-TEST_F(AssetManagerMockDeviceTest, meshLoaderLoadsMeshIdWithoutScenes)
+TEST_F(AssetManagerMockDeviceTest, importGltfRegistersOnlyNodeReferencedMeshesWithoutScenes)
 {
     AssetTestContext context(m_device, m_threadPool);
     auto& assets = context.manager;
+    const auto builtInCount = context.registry.records().size();
     context.importGltf(noSceneDummyMeshPath());
+    EXPECT_EQ(context.registry.records().size(), builtInCount + 1);
     const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
     GE::AssetHandle<GE::Mesh> mesh(meshId, assets);
     mesh.completion().get();

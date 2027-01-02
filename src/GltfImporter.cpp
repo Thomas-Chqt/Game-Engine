@@ -145,23 +145,25 @@ GltfImporter::GltfImporter(AssetContainerCache& assetContainers, const std::file
         return it->second;
     };
 
-    std::vector<AssetID> registeredMeshes;
-    registeredMeshes.reserve(gltfAsset.meshes.size());
-    for (std::size_t meshIndex = 0; const fastgltf::Mesh& mesh : gltfAsset.meshes)
+    std::unordered_map<std::size_t, AssetID> registeredMeshes;
+    for (const fastgltf::Node& node : gltfAsset.nodes)
     {
+        if (!node.meshIndex || registeredMeshes.contains(*node.meshIndex))
+            continue;
+
+        const std::size_t meshIndex = *node.meshIndex;
+        const fastgltf::Mesh& mesh = gltfAsset.meshes.at(meshIndex);
         auto primitiveMaterials = mesh.primitives | std::views::transform([&](const fastgltf::Primitive& primitive) -> AssetID {
             return primitive.materialIndex ? material(*primitive.materialIndex) : BUILT_IN_DEFAULT_MATERIAL_ID;
         });
         auto name = mesh.name.empty()
             ? std::format("{}#mesh{}", path.stem().string(), meshIndex)
             : std::string(mesh.name);
-        registeredMeshes.push_back(m_assets.registerAsset(std::move(name), GltfMeshSource{
+        registeredMeshes.emplace(meshIndex, m_assets.registerAsset(std::move(name), GltfMeshSource{
             .path = path,
             .index = meshIndex,
             .primitiveMaterials = primitiveMaterials | std::ranges::to<std::vector>()
         }));
-
-        meshIndex++;
     }
 
     // GCC 14.3 and 15.2 crash on this lambda with an explicit object parameter (this auto&& self).
