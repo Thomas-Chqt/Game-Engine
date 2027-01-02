@@ -141,7 +141,29 @@ void groupSelection(GE::Scene& scene, std::unordered_set<GE::EntityID>& selectio
     selectEntity(selection, group.entityId, false);
 }
 
-enum class SelectionAction { none, group };
+void deleteSelection(GE::Scene& scene, std::unordered_set<GE::EntityID>& selection)
+{
+    const auto camera = scene.activeCamera();
+    std::unordered_set<GE::EntityID> deleted;
+    deleted.reserve(selection.size());
+    const auto deleteSubtree = [&](this auto&& self, GE::Entity entity) -> void {
+        // A selected descendant may already have been deleted with its ancestor.
+        if (!deleted.insert(entity.entityId).second)
+            return;
+        for (auto child : entity.children())
+            self(child);
+        if (camera == entity)
+            scene.setActiveCamera(std::nullopt);
+        entity.destroy();
+    };
+    for (auto id : selection) {
+        if (!deleted.contains(id))
+            deleteSubtree(GE::Entity{&scene.ecsRegistry(), id});
+    }
+    selection.clear();
+}
+
+enum class SelectionAction { none, group, erase };
 
 bool sceneGrapRow(GE::Entity& entity, std::unordered_set<GE::EntityID>& selection, SceneGraphState& rename, SelectionAction& selectionAction)
 {
@@ -195,37 +217,19 @@ bool sceneGrapRow(GE::Entity& entity, std::unordered_set<GE::EntityID>& selectio
 
     if (rename.entity != entity && ImGui::BeginPopupContextItem())
     {
-        bool destroyed = false;
         std::vector<MenuItem> items = {
             {"Rename", [&] { rename.begin(entity); selectEntity(selection, entity.entityId, false); }},
             {"Delete", [&] {
-                selection.erase(entity.entityId);
-                entity.destroy();
-                destroyed = true;
+                if (!selected)
+                    selectEntity(selection, entity.entityId, false);
+                selectionAction = SelectionAction::erase;
             }},
         };
-        if (entity.hasChild()) {
-            items.emplace_back("Delete all", [&] {
-                auto cascadeDestroy = [&selection](this auto&& self, GE::Entity entity) -> void {
-                    for (auto& child : entity.children())
-                        self(child);
-                    selection.erase(entity.entityId);
-                    entity.destroy();
-                };
-                cascadeDestroy(entity);
-                destroyed = true;
-            });
-        }
-
         if (selected && selection.size() > 1)
             items.emplace_back("Group", [&] { selectionAction = SelectionAction::group; });
-
         menuFromPath(items);
 
         ImGui::EndPopup();
-
-        if (destroyed)
-            return node_open;
     }
 
     if (rename.entity == entity) renameField(entity, rename, rowMin, rowMax);
@@ -293,6 +297,8 @@ void renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& 
             }));
             if (selection.size() > 1 && ImGui::MenuItem("Group"))
                 selectionAction = SelectionAction::group;
+            if (!selection.empty() && ImGui::MenuItem("Delete"))
+                selectionAction = SelectionAction::erase;
             ImGui::EndPopup();
         }
         ImGui::EndChild();
@@ -309,6 +315,8 @@ void renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& 
     }
     if (selectionAction == SelectionAction::group)
         groupSelection(editedScene, selection);
+    else if (selectionAction == SelectionAction::erase)
+        deleteSelection(editedScene, selection);
     ImGui::PopStyleVar();
 }
 
