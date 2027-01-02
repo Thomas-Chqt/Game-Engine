@@ -27,7 +27,7 @@ ImVec2 viewportToolbarSize()
     };
 }
 
-bool renderViewportToolbar(GizmoSettings& settings, ImVec2 topRight, bool dragging)
+bool renderViewportToolbar(GizmoSettings& settings, ImVec2 topRight, bool dragging, bool multipleSelection)
 {
     const float button = Theme::viewportToolButtonSize;
     const float gap = Theme::viewportToolSpacing;
@@ -67,15 +67,16 @@ bool renderViewportToolbar(GizmoSettings& settings, ImVec2 topRight, bool draggi
         ImGui::Dummy(ImVec2(1, button));
         ImGui::SameLine();
         const bool scale = settings.tool == GizmoTool::scale;
-        const bool world = !scale && settings.space == GizmoSpace::world;
-        ImGui::BeginDisabled(scale);
+        const bool world = multipleSelection || (!scale && settings.space == GizmoSpace::world);
+        ImGui::BeginDisabled(scale || multipleSelection);
         if (selectedButton("##space", world, ImVec2(button, button)))
             settings.space = world ? GizmoSpace::local : GizmoSpace::world;
         const auto min = ImGui::GetItemRectMin();
         (world ? Icons::world : Icons::axes)(ImVec2(min.x+button*.5f, min.y+button*.5f), Theme::viewportToolIconSize,
             ImGui::GetColorU32(Theme::viewportToolText), Theme::smallIconStroke);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort)) {
-            if (scale) ImGui::SetTooltip("Scale uses local axes.");
+            if (multipleSelection) ImGui::SetTooltip("Multiple selections use world axes.");
+            else if (scale) ImGui::SetTooltip("Scale uses local axes.");
             else ImGui::SetTooltip("%s space\nClick to use %s axes", world ? "World" : "Local", world ? "local" : "world");
         }
         ImGui::EndDisabled();

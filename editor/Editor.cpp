@@ -306,6 +306,7 @@ void Editor::setRootScene(GE::Scene scene)
 {
     m_uiState->componentInspector = {};
     m_uiState->sceneGraph = {};
+    m_uiState->selectionGizmo.cancel();
     m_viewportReadbackFuture = {};
     m_viewportReadbackRequest.reset();
     m_selectedEntities.clear();

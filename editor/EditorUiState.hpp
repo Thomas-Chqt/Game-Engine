@@ -1,5 +1,6 @@
 #pragma once
 
+#include "imgui_render/selection_gizmo.hpp"
 #include "imgui_render/ui_state.hpp"
 #include "imgui_render/viewport_toolbar.hpp"
 
@@ -18,6 +19,7 @@ struct EditorUiState
     bool projectPropertiesOpen = false;
     bool assetManagerWindowOpen = false;
     GizmoSettings gizmoSettings;
+    SelectionGizmo selectionGizmo;
     AssetBrowserState assetBrowser;
     ComponentInspectorState componentInspector;
     SceneGraphState sceneGraph;

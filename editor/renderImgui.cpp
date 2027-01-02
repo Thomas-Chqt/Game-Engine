@@ -143,6 +143,7 @@ void Editor::renderImgui(float deltaTime)
         ImGui::EndMainMenuBar();
     }
 
+    bool selectionGizmoRendered = false;
     if (ImGui::Begin("viewport"))
     {
         ZoneScopedN("ImGuiWindow(\"viewport\")");
@@ -194,7 +195,8 @@ void Editor::renderImgui(float deltaTime)
             ImGui::EndDragDropTarget();
         }
 
-        bool transformGizmoRendered = false;
+        ui.selectionGizmo.cancelIfSelectionChanged(m_selectedEntities);
+        bool transformGizmoHovered = false;
         bool toolbarHovered = false;
         if (m_game.has_value() == false) {
             const bool popupOpen = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
@@ -204,7 +206,7 @@ void Editor::renderImgui(float deltaTime)
             const ImVec2 toolbarTopRight(
                 cursorPos.x+contentRegionAvai.x-toolbarInset-(toolbarBesideCube ? VIEW_MANIPULATE_SIZE+VIEW_MANIPULATE_PADDING : 0),
                 cursorPos.y+toolbarInset+(toolbarBesideCube ? 0 : VIEW_MANIPULATE_SIZE+VIEW_MANIPULATE_PADDING));
-            toolbarHovered = renderViewportToolbar(ui.gizmoSettings, toolbarTopRight, dragging);
+            toolbarHovered = renderViewportToolbar(ui.gizmoSettings, toolbarTopRight, dragging, m_selectedEntities.size() > 1);
             // The floating toolbar already owns its mouse input; hovering it need not grey the axes.
             ImGuizmo::Enable(dragging || !popupOpen);
             float aspectRatio = static_cast<float>(newWidth) / static_cast<float>(newHeight);
@@ -230,7 +232,11 @@ void Editor::renderImgui(float deltaTime)
                     glm::decompose(localTransform, transformComponent.scale, transformComponent.rotation, transformComponent.position, skew, perspective);
                     selectedEntity->updateTransformHierarchy();
                 }
-                transformGizmoRendered = true;
+                transformGizmoHovered = ImGuizmo::IsOver();
+            }
+            else if (m_selectedEntities.size() > 1) {
+                transformGizmoHovered = ui.selectionGizmo.render(viewMatrix, projectionMatrix, registry, m_selectedEntities, ui.gizmoSettings.tool);
+                selectionGizmoRendered = true;
             }
 
             const ImVec2 viewManipulatePosition(
@@ -251,7 +257,7 @@ void Editor::renderImgui(float deltaTime)
         }
 
         if (viewportMousePosition && viewportImageClicked && m_game.has_value() == false && !toolbarHovered && !sceneDropped && !selectAll
-            && (transformGizmoRendered == false || ImGuizmo::IsOver() == false)
+            && !transformGizmoHovered
             && ImGuizmo::IsUsingAny() == false
             && ImGuizmo::IsUsingViewManipulate() == false
             && ImGuizmo::IsViewManipulateHovered() == false)
@@ -260,6 +266,8 @@ void Editor::renderImgui(float deltaTime)
         }
     }
     ImGui::End();
+    if (!selectionGizmoRendered)
+        ui.selectionGizmo.cancel();
 
     if (ImGui::Begin("Scene graph"))
     {

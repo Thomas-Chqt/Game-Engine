@@ -15,5 +15,5 @@ struct GizmoSettings
 };
 
 ImVec2 viewportToolbarSize();
-bool renderViewportToolbar(GizmoSettings& settings, ImVec2 topRight, bool dragging);
+bool renderViewportToolbar(GizmoSettings& settings, ImVec2 topRight, bool dragging, bool multipleSelection);
 } // namespace GE_Editor
