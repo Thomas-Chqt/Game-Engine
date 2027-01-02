@@ -261,6 +261,7 @@ void Editor::renderImgui(float deltaTime)
         if (m_scenes.empty())
             ImGui::TextDisabled("No reusable scenes");
         ImGui::BeginDisabled(m_game.has_value());
+        std::optional<int> sceneToDelete;
         browserGrid(static_cast<int>(m_scenes.size()), [&](int index) {
             const auto sceneIndex = static_cast<std::size_t>(index);
             const auto& scene = m_scenes.at(sceneIndex);
@@ -269,6 +270,8 @@ void Editor::renderImgui(float deltaTime)
             if (ImGui::BeginPopupContextItem("scene_actions")) {
                 if (ImGui::MenuItem("Use as root"))
                     setRootScene(scene.snapshot());
+                if (ImGui::MenuItem("Delete", nullptr, false, ImGui::GetDragDropPayload() == nullptr))
+                    sceneToDelete = index;
                 ImGui::EndPopup();
             }
             else if (ImGui::BeginDragDropSource()) {
@@ -282,6 +285,8 @@ void Editor::renderImgui(float deltaTime)
             browserTileLabel(scene.name());
             ImGui::PopID();
         });
+        if (sceneToDelete)
+            m_scenes.erase(m_scenes.begin() + *sceneToDelete);
         ImGui::EndDisabled();
     }
     const ImGuiID scenesDock = ImGui::GetWindowDockID();
