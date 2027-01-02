@@ -19,9 +19,6 @@
 #include <Game-Engine/Entity.hpp>
 #include <Game-Engine/Scene.hpp>
 
-#define GLM_ENABLE_EXPERIMENTAL
-#include <glm/gtx/matrix_decompose.hpp>
-#include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 #include <imgui.h>
@@ -218,21 +215,8 @@ void Editor::renderImgui(float deltaTime)
                 ? std::optional{GE::Entity{&registry, *m_selectedEntities.begin()}}
                 : std::nullopt;
             if (selectedEntity && selectedEntity->has<GE::TransformComponent>()) {
-                GE::TransformComponent& transformComponent = selectedEntity->get<GE::TransformComponent>();
-                constexpr std::array<ImGuizmo::OPERATION, 3> operations = {ImGuizmo::TRANSLATE, ImGuizmo::ROTATE, ImGuizmo::SCALE};
-                const auto operation = operations.at(static_cast<int>(ui.gizmoSettings.tool));
-                const auto mode = ui.gizmoSettings.space == GizmoSpace::world ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
-                if (ImGuizmo::Manipulate(glm::value_ptr(viewMatrix), glm::value_ptr(projectionMatrix), operation, mode, glm::value_ptr(transformComponent.worldTransform))) {
-                    glm::mat4x4 localTransform = transformComponent.worldTransform;
-                    auto parent = selectedEntity->parent();
-                    if (parent.has_value() && parent->has<GE::TransformComponent>())
-                        localTransform = glm::inverse(parent->worldTransform()) * transformComponent.worldTransform;
-                    [[maybe_unused]] glm::vec3 skew;
-                    [[maybe_unused]] glm::vec4 perspective;
-                    glm::decompose(localTransform, transformComponent.scale, transformComponent.rotation, transformComponent.position, skew, perspective);
-                    selectedEntity->updateTransformHierarchy();
-                }
-                transformGizmoHovered = ImGuizmo::IsOver();
+                transformGizmoHovered = ui.selectionGizmo.renderSingle(viewMatrix, projectionMatrix, *selectedEntity, ui.gizmoSettings);
+                selectionGizmoRendered = true;
             }
             else if (m_selectedEntities.size() > 1) {
                 transformGizmoHovered = ui.selectionGizmo.render(viewMatrix, projectionMatrix, registry, m_selectedEntities, ui.gizmoSettings.tool);
