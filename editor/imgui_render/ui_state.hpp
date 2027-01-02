@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Game-Engine/AssetTypes.hpp>
 #include <Game-Engine/Entity.hpp>
 
 #include <imgui.h>
@@ -10,6 +11,12 @@
 
 namespace GE_Editor
 {
+struct AssetBrowserState
+{
+    ImGuiTextFilter search;
+    std::optional<GE::AssetType> type;
+};
+
 struct ComponentInspectorState
 {
     std::array<char, 96> search{};

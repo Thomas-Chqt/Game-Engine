@@ -89,6 +89,8 @@ struct EditableProjectProperties
 
 bool renderPropertiesWindow(EditableProjectProperties&);
 
+struct AssetBrowserState;
+void renderAssetBrowser(const GE::AssetRegistry&, AssetBrowserState&);
 void renderAssetManagerDebugWindow(const GE::AssetRegistry&, const GE::AssetManager&);
 
 using MenuItem = std::pair<std::string_view, std::function<void()>>;

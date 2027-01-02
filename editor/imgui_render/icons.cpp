@@ -79,6 +79,23 @@ void scene(ImVec2 center, float size, ImU32 color, float stroke)
     c.line(5,12,5,16); c.line(19,12,19,16);
 }
 
+void material(ImVec2 center, float size, ImU32 color, float stroke)
+{
+    const Canvas c{.center=center, .size=size, .color=color, .stroke=stroke};
+    c.draw->AddCircle(c.p(12,12), 9*size/24, color, 24, stroke);
+    c.draw->AddBezierCubic(c.p(6,12), c.p(6,8), c.p(8,6), c.p(12,6), color, stroke);
+    c.draw->AddBezierCubic(c.p(5,17), c.p(9,19), c.p(17,16), c.p(21,11), color, stroke);
+}
+
+void texture(ImVec2 center, float size, ImU32 color, float stroke)
+{
+    const Canvas c{.center=center, .size=size, .color=color, .stroke=stroke};
+    c.draw->AddRect(c.p(2,4), c.p(22,20), color, size/24, 0, stroke);
+    c.draw->AddCircle(c.p(16,9), 2*size/24, color, 12, stroke);
+    c.line(2,18,8,12); c.line(8,12,13,17);
+    c.line(13,17,17,14); c.line(17,14,22,19);
+}
+
 void more(ImVec2 center, float spacing, float radius, ImU32 color)
 {
     for (int dot=-1; dot<=1; ++dot)

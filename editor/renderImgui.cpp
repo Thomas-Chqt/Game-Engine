@@ -17,7 +17,6 @@
 #include <Game-Engine/Components.hpp>
 #include <Game-Engine/ECSRegistry.hpp>
 #include <Game-Engine/Entity.hpp>
-#include <Game-Engine/GltfImporter.hpp>
 #include <Game-Engine/Scene.hpp>
 
 #define GLM_ENABLE_EXPERIMENTAL
@@ -272,6 +271,15 @@ void Editor::renderImgui(float deltaTime)
         });
         ImGui::EndDisabled();
     }
+    const ImGuiID scenesDock = ImGui::GetWindowDockID();
+    ImGui::End();
+
+    if (scenesDock != 0)
+        ImGui::SetNextWindowDockID(scenesDock, ImGuiCond_FirstUseEver);
+    else
+        ImGui::SetNextWindowSize(ImVec2(360.0f, 240.0f), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Assets"))
+        renderAssetBrowser(assetRegistry(), ui.assetBrowser);
     ImGui::End();
 
     if (ui.assetManagerWindowOpen)

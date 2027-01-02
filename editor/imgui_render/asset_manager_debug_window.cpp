@@ -1,5 +1,6 @@
 #include "imgui_render.hpp"
 
+#include <Game-Engine/AssetRecord.hpp>
 #include <imgui.h>
 
 namespace GE_Editor

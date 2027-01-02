@@ -13,6 +13,7 @@ struct EditorUiState
 {
     bool projectPropertiesOpen = false;
     bool assetManagerWindowOpen = false;
+    AssetBrowserState assetBrowser;
     ComponentInspectorState componentInspector;
     SceneGraphState sceneGraph;
     std::string statusMessage;
