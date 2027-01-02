@@ -13,6 +13,7 @@ struct EditorUiState
 {
     bool projectPropertiesOpen = false;
     bool assetManagerWindowOpen = false;
+    ComponentInspectorState componentInspector;
     SceneGraphState sceneGraph;
     std::string statusMessage;
     double statusUntil = 0.0;

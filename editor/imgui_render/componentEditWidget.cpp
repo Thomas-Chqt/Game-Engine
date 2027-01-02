@@ -18,17 +18,7 @@ namespace GE_Editor
 {
 
 template<>
-void componentEditWidget<GE::NameComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
-{
-    GE::NameComponent& nameComponent = entity.get<GE::NameComponent>();
-    strBuff<32>(nameComponent.name, [&](char* cstr){
-        if (ImGui::InputText("Name##NameComponent_name", cstr, 32))
-            nameComponent.name = std::string(cstr);
-    });
-}
-
-template<>
-void componentEditWidget<GE::TransformComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
+void componentEditWidget<GE::TransformComponent>(GE::Entity entity, [[maybe_unused]] const GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
 {
     GE::TransformComponent& transform = entity.get<GE::TransformComponent>();
 
@@ -54,7 +44,7 @@ void componentEditWidget<GE::TransformComponent>(GE::Entity entity, [[maybe_unus
 }
 
 template<>
-void componentEditWidget<GE::CameraComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
+void componentEditWidget<GE::CameraComponent>(GE::Entity entity, [[maybe_unused]] const GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
 {
     GE::CameraComponent& cameraComponent = entity.get<GE::CameraComponent>();
 
@@ -64,7 +54,7 @@ void componentEditWidget<GE::CameraComponent>(GE::Entity entity, [[maybe_unused]
 }
 
 template<>
-void componentEditWidget<GE::LightComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
+void componentEditWidget<GE::LightComponent>(GE::Entity entity, [[maybe_unused]] const GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*)
 {
     auto typeToStr = [](const GE::LightComponent::Type& type){
         switch (type) {
@@ -97,7 +87,7 @@ void componentEditWidget<GE::LightComponent>(GE::Entity entity, [[maybe_unused]]
 }
 
 template<>
-void componentEditWidget<GE::ScriptComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary* scriptLibrary)
+void componentEditWidget<GE::ScriptComponent>(GE::Entity entity, [[maybe_unused]] const GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary* scriptLibrary)
 {
     if (scriptLibrary == nullptr) {
         ImGui::TextDisabled("No script library loaded");
@@ -166,7 +156,7 @@ void componentEditWidget<GE::ScriptComponent>(GE::Entity entity, [[maybe_unused]
 }
 
 template<>
-void componentEditWidget<GE::MeshComponent>(GE::Entity entity, GE::AssetRegistry& registry, GE::AssetManager& assetManager, const GE::ScriptLibrary*)
+void componentEditWidget<GE::MeshComponent>(GE::Entity entity, const GE::AssetRegistry& registry, GE::AssetManager& assetManager, const GE::ScriptLibrary*)
 {
     GE::MeshComponent& meshComponent = entity.get<GE::MeshComponent>();
     const GE::AssetRecord<GE::Mesh>& current = registry.get<GE::Mesh>(meshComponent.mesh.id());

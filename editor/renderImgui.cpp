@@ -32,10 +32,8 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
-#include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <cctype>
 #include <cstring>
 #include <exception>
 #include <filesystem>
@@ -49,21 +47,6 @@ constexpr float TILE_SIZE = 60.0f;
 constexpr float VIEW_MANIPULATE_SIZE = 64.0f;
 constexpr float VIEW_MANIPULATE_PADDING = 4.0f;
 constexpr float VIEW_MANIPULATE_ORBIT_DISTANCE = 8.0f;
-
-namespace
-{
-
-using EditableEntityComponents = GE::TypeList<GE::NameComponent, GE::TransformComponent, GE::CameraComponent, GE::LightComponent, GE::ScriptComponent, GE::MeshComponent>;
-
-template<typename T> struct EditableEntityComponentTraits;
-template<> struct EditableEntityComponentTraits<GE::NameComponent>      { static constexpr const char* label = "Name component";      };
-template<> struct EditableEntityComponentTraits<GE::TransformComponent> { static constexpr const char* label = "Transform component"; };
-template<> struct EditableEntityComponentTraits<GE::CameraComponent>    { static constexpr const char* label = "Camera component";    };
-template<> struct EditableEntityComponentTraits<GE::LightComponent>     { static constexpr const char* label = "Light component";     };
-template<> struct EditableEntityComponentTraits<GE::ScriptComponent>    { static constexpr const char* label = "Script component";    };
-template<> struct EditableEntityComponentTraits<GE::MeshComponent>      { static constexpr const char* label = "Mesh component";      };
-
-} // namespace
 
 namespace GE_Editor
 {
@@ -313,37 +296,7 @@ void Editor::renderImgui(float deltaTime)
             ImGui::TextUnformatted("No entity selected");
         else
         {
-            GE::forEachType<EditableEntityComponents>([&]<typename ComponentT>
-            {
-                if (m_selectedEntity->has<ComponentT>() && collapsingHeaderWithActionButton(EditableEntityComponentTraits<ComponentT>::label, "Remove", EditableEntityComponentTraits<ComponentT>::label, [&]{
-                    m_selectedEntity->remove<ComponentT>();
-                }))
-                {
-                    componentEditWidget<ComponentT>(*m_selectedEntity, assetRegistry(), assetManager(), m_scriptLibrary.has_value() ? &m_scriptLibrary.value() : nullptr);
-                }
-            });
-
-            ImGui::Separator();
-
-            if (ImGui::Button("Add component", ImVec2(-FLT_MIN, 0.0f)))
-                ImGui::OpenPopup("add_component_popup");
-
-            if (ImGui::BeginPopup("add_component_popup"))
-            {
-                GE::forEachType<EditableEntityComponents>([&]<typename ComponentT>() {
-                    if (m_selectedEntity->has<ComponentT>() == false && ImGui::Selectable(EditableEntityComponentTraits<ComponentT>::label))
-                    {
-                        m_selectedEntity->emplace<ComponentT>();
-                        if constexpr (std::same_as<ComponentT, GE::MeshComponent>) {
-                            auto& mesh = m_selectedEntity->get<GE::MeshComponent>().mesh;
-                            mesh = GE::AssetHandle<GE::Mesh>(mesh.id(), assetManager());
-                        }
-                    }
-                });
-
-                ImGui::EndPopup();
-            }
-
+            renderComponentInspector(*m_selectedEntity, assetRegistry(), assetManager(), m_scriptLibrary.has_value() ? &m_scriptLibrary.value() : nullptr, ui.componentInspector);
         }
         ImGui::PopItemWidth();
     }

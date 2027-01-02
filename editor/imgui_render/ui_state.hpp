@@ -4,11 +4,19 @@
 
 #include <imgui.h>
 
+#include <array>
 #include <optional>
 #include <vector>
 
 namespace GE_Editor
 {
+struct ComponentInspectorState
+{
+    std::array<char, 96> search{};
+    std::optional<GE::Entity> previousEntity;
+    int reveal = -1;
+};
+
 struct SceneGraphState
 {
     std::optional<GE::Entity> entity;

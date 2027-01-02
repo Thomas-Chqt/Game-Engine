@@ -293,6 +293,7 @@ void Editor::saveProject()
 
 void Editor::setRootScene(GE::Scene scene)
 {
+    m_uiState->componentInspector = {};
     m_uiState->sceneGraph = {};
     m_viewportReadbackFuture = {};
     m_viewportReadbackRequest.reset();

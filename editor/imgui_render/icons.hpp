@@ -1,0 +1,15 @@
+#pragma once
+
+#include <imgui.h>
+
+namespace GE_Editor::Icons
+{
+using RenderFunction = void (*)(ImVec2 center, float size, ImU32 color, float stroke);
+
+void axes(ImVec2 center, float size, ImU32 color, float stroke);
+void camera(ImVec2 center, float size, ImU32 color, float stroke);
+void light(ImVec2 center, float size, ImU32 color, float stroke);
+void script(ImVec2 center, float size, ImU32 color, float stroke);
+void mesh(ImVec2 center, float size, ImU32 color, float stroke);
+void more(ImVec2 center, float spacing, float radius, ImU32 color);
+} // namespace GE_Editor::Icons
