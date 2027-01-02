@@ -1,5 +1,6 @@
 #include "GltfAssetContainer.hpp"
 #include "AssetContainerBase.hpp"
+#include "fastgltf/core.hpp"
 
 #include <tracy/Tracy.hpp>
 
@@ -40,7 +41,7 @@ GltfAssetContainer::GltfAssetContainer(std::filesystem::path path)
         | fastgltf::Category::Scenes
     );
     if (asset.error() != fastgltf::Error::None)
-        throw std::runtime_error(std::format("{}: failed to load glTF: asset error", AssetContainerBase::path().string()));
+        throw std::runtime_error(std::format("{}: failed to load glTF: {}", AssetContainerBase::path().string(), fastgltf::getErrorName(asset.error())));
 
     const auto& parsed = asset.get();
     for (const auto& buffer : parsed.buffers) {
