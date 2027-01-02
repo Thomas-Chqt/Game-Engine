@@ -17,6 +17,45 @@ bool selectedButton(const char* id, bool selected, ImVec2 size)
     ImGui::PopStyleColor(3);
     return pressed;
 }
+
+bool beginFloatingToolbar(const char* id, ImVec2 position, ImVec2 size, ImVec2 pivot)
+{
+    const float gap = Theme::viewportToolSpacing;
+    ImGui::SetNextWindowPos(position, ImGuiCond_Always, pivot);
+    ImGui::SetNextWindowSize(size);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Theme::viewportToolbarPadding);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Theme::viewportToolbarRounding);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, Theme::viewportToolButtonRounding);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, Theme::viewportToolbarBackground);
+    ImGui::PushStyleColor(ImGuiCol_Border, Theme::viewportToolbarBorder);
+    return ImGui::Begin(id, nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking
+        | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoNavFocus
+        | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoScrollWithMouse);
+}
+
+void endFloatingToolbar()
+{
+    ImGui::End();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(5);
+
+}
+
+bool playbackButton(const char* id, const char* tooltip, Icons::RenderFunction icon, bool enabled)
+{
+    constexpr float size = Theme::viewportToolButtonSize;
+    ImGui::BeginDisabled(!enabled);
+    const bool pressed = selectedButton(id, false, ImVec2(size, size));
+    const auto min = ImGui::GetItemRectMin();
+    icon(ImVec2(min.x + size * 0.5f, min.y + size * 0.5f), Theme::viewportToolIconSize,
+        ImGui::GetColorU32(Theme::viewportToolText), Theme::smallIconStroke);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort))
+        ImGui::SetTooltip("%s", tooltip);
+    ImGui::EndDisabled();
+    return pressed;
+}
 } // namespace
 
 ImVec2 viewportToolbarSize()
@@ -30,20 +69,8 @@ ImVec2 viewportToolbarSize()
 bool renderViewportToolbar(GizmoSettings& settings, ImVec2 topRight, bool dragging, bool multipleSelection)
 {
     const float button = Theme::viewportToolButtonSize;
-    const float gap = Theme::viewportToolSpacing;
-    ImGui::SetNextWindowPos(topRight, ImGuiCond_Always, ImVec2(1, 0));
-    ImGui::SetNextWindowSize(viewportToolbarSize());
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0, 0));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Theme::viewportToolbarPadding);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Theme::viewportToolbarRounding);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, Theme::viewportToolButtonRounding);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, Theme::viewportToolbarBackground);
-    ImGui::PushStyleColor(ImGuiCol_Border, Theme::viewportToolbarBorder);
     bool hovered = false;
-    if (ImGui::Begin("##Viewport tools", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking
-        | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoNavFocus
-        | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoScrollWithMouse)) {
+    if (beginFloatingToolbar("##Viewport tools", topRight, viewportToolbarSize(), ImVec2(1, 0))) {
         hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
         ImGui::BeginDisabled(dragging);
         constexpr std::array<const char*, 3> names = {"Move", "Rotate", "Scale"};
@@ -82,9 +109,28 @@ bool renderViewportToolbar(GizmoSettings& settings, ImVec2 topRight, bool draggi
         ImGui::EndDisabled();
         ImGui::EndDisabled();
     }
-    ImGui::End();
-    ImGui::PopStyleColor(2);
-    ImGui::PopStyleVar(5);
+    endFloatingToolbar();
     return hovered;
+}
+
+ImVec2 viewportPlaybackSize()
+{
+    return {
+        Theme::viewportToolButtonSize * 2 + Theme::viewportToolSpacing + Theme::viewportToolbarPadding.x * 2,
+        Theme::viewportToolButtonSize + Theme::viewportToolbarPadding.y * 2
+    };
+}
+
+ViewportPlayback renderViewportPlayback(ImVec2 topCenter, bool canStart, bool playing)
+{
+    ViewportPlayback result;
+    if (beginFloatingToolbar("##Viewport playback", topCenter, viewportPlaybackSize(), ImVec2(0.5f, 0))) {
+        result.hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+        result.start = playbackButton("##start", "Start", Icons::play, canStart);
+        ImGui::SameLine();
+        result.stop = playbackButton("##stop", "Stop", Icons::stop, playing);
+    }
+    endFloatingToolbar();
+    return result;
 }
 } // namespace GE_Editor

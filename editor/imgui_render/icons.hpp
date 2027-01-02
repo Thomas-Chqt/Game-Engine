@@ -6,6 +6,8 @@ namespace GE_Editor::Icons
 {
 using RenderFunction = void (*)(ImVec2 center, float size, ImU32 color, float stroke);
 
+void play(ImVec2 center, float size, ImU32 color, float stroke);
+void stop(ImVec2 center, float size, ImU32 color, float stroke);
 void move(ImVec2 center, float size, ImU32 color, float stroke);
 void rotate(ImVec2 center, float size, ImU32 color, float stroke);
 void scale(ImVec2 center, float size, ImU32 color, float stroke);

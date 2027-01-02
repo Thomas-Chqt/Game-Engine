@@ -24,6 +24,18 @@ struct Canvas
 
 }
 
+void play(ImVec2 center, float size, ImU32 color, float stroke)
+{
+    const Canvas c{.center=center, .size=size, .color=color, .stroke=stroke};
+    c.draw->AddTriangleFilled(c.p(6, 3), c.p(21, 12), c.p(6, 21), color);
+}
+
+void stop(ImVec2 center, float size, ImU32 color, float stroke)
+{
+    const Canvas c{.center=center, .size=size, .color=color, .stroke=stroke};
+    c.draw->AddRectFilled(c.p(5, 5), c.p(19, 19), color);
+}
+
 void move(ImVec2 center, float size, ImU32 color, float stroke)
 {
     const Canvas c{.center=center, .size=size, .color=color, .stroke=stroke};

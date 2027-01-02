@@ -105,7 +105,6 @@ void Editor::renderImgui(float deltaTime)
     ImGuizmo::BeginFrame();
     ImGui::DockSpaceOverViewport();
 
-    const bool canRun = !m_game && m_editorRootScene.activeCamera();
     const bool canSave = m_projectFilePath.has_value() && !m_projectFilePath->empty();
     const auto save = [this, &ui] {
         try {
@@ -129,8 +128,6 @@ void Editor::renderImgui(float deltaTime)
         menuFromPath(std::to_array<MenuItem>({
             {"Project/Properties",        [&ui]{ ui.projectPropertiesOpen = true; }},
             {"Project/Reload script library", m_scriptLibPath.has_value() && std::filesystem::exists(*m_scriptLibPath) && !m_game.has_value() ? [this]() { reloadScriptLib(); } : std::function<void()>()},
-            {"Project/Run",               canRun ? [this]() { startGame(); } : std::function<void()>()},
-            {"Project/Stop",              m_game.has_value() ? [this]() { stopGame(); } : std::function<void()>()},
             {"Debug/Asset manager",       [&ui]{ ui.assetManagerWindowOpen = true; }},
         }));
         if (ImGui::GetTime() < ui.statusUntil) {
@@ -193,16 +190,30 @@ void Editor::renderImgui(float deltaTime)
         }
 
         ui.selectionGizmo.cancelIfSelectionChanged(m_selectedEntities);
+        const bool dragging = ImGuizmo::IsUsingAny() || ImGuizmo::IsUsingViewManipulate();
+        const float toolbarInset = Theme::viewportToolbarInset;
+        const float centerX = contentRegionAvai.x * 0.5f;
+        const auto playbackSize = viewportPlaybackSize();
+        const float playbackRight = centerX + playbackSize.x * 0.5f;
+        const bool canStart = !m_game && !dragging && m_editorRootScene.activeCamera();
+        const auto playback = renderViewportPlayback(ImVec2(cursorPos.x + centerX, cursorPos.y + toolbarInset), canStart, m_game.has_value());
+        if (playback.start)
+            startGame();
+        else if (playback.stop)
+            stopGame();
+
         bool transformGizmoHovered = false;
         bool toolbarHovered = false;
         if (m_game.has_value() == false) {
             const bool popupOpen = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
-            const bool dragging = ImGuizmo::IsUsingAny() || ImGuizmo::IsUsingViewManipulate();
-            const float toolbarInset = Theme::viewportToolbarInset;
-            const bool toolbarBesideCube = contentRegionAvai.x >= viewportToolbarSize().x + VIEW_MANIPULATE_SIZE + VIEW_MANIPULATE_PADDING + toolbarInset*2;
+            const float cubeLeft = std::max(0.0f, contentRegionAvai.x - VIEW_MANIPULATE_SIZE - VIEW_MANIPULATE_PADDING);
+            const float cubeTop = cubeLeft >= playbackRight + VIEW_MANIPULATE_PADDING
+                ? VIEW_MANIPULATE_PADDING
+                : toolbarInset + playbackSize.y + VIEW_MANIPULATE_PADDING;
+            const bool toolbarBesideCube = cubeLeft - viewportToolbarSize().x - toolbarInset * 2 >= playbackRight;
             const ImVec2 toolbarTopRight(
-                cursorPos.x+contentRegionAvai.x-toolbarInset-(toolbarBesideCube ? VIEW_MANIPULATE_SIZE+VIEW_MANIPULATE_PADDING : 0),
-                cursorPos.y+toolbarInset+(toolbarBesideCube ? 0 : VIEW_MANIPULATE_SIZE+VIEW_MANIPULATE_PADDING));
+                cursorPos.x + (toolbarBesideCube ? cubeLeft : contentRegionAvai.x) - toolbarInset,
+                cursorPos.y + toolbarInset + (toolbarBesideCube ? 0.0f : cubeTop + VIEW_MANIPULATE_SIZE));
             toolbarHovered = renderViewportToolbar(ui.gizmoSettings, toolbarTopRight, dragging, m_selectedEntities.size() > 1);
             // The floating toolbar already owns its mouse input; hovering it need not grey the axes.
             ImGuizmo::Enable(dragging || !popupOpen);
@@ -223,10 +234,7 @@ void Editor::renderImgui(float deltaTime)
                 selectionGizmoRendered = true;
             }
 
-            const ImVec2 viewManipulatePosition(
-                cursorPos.x + std::max(0.0f, contentRegionAvai.x - VIEW_MANIPULATE_SIZE - VIEW_MANIPULATE_PADDING),
-                cursorPos.y + VIEW_MANIPULATE_PADDING
-            );
+            const ImVec2 viewManipulatePosition(cursorPos.x + cubeLeft, cursorPos.y + cubeTop);
             const ImVec2 viewManipulateSize(VIEW_MANIPULATE_SIZE, VIEW_MANIPULATE_SIZE);
             ImGuizmo::ViewManipulate(
                 glm::value_ptr(viewMatrix),
@@ -240,7 +248,7 @@ void Editor::renderImgui(float deltaTime)
             }
         }
 
-        if (viewportMousePosition && viewportImageClicked && m_game.has_value() == false && !toolbarHovered && !sceneDropped && !selectAll
+        if (viewportMousePosition && viewportImageClicked && m_game.has_value() == false && !toolbarHovered && !playback.hovered && !sceneDropped && !selectAll
             && !transformGizmoHovered
             && ImGuizmo::IsUsingAny() == false
             && ImGuizmo::IsUsingViewManipulate() == false
