@@ -186,7 +186,18 @@ void Editor::renderImgui(float deltaTime)
         }
 
         bool transformGizmoRendered = false;
+        bool toolbarHovered = false;
         if (m_game.has_value() == false) {
+            const bool popupOpen = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+            const bool dragging = ImGuizmo::IsUsingAny() || ImGuizmo::IsUsingViewManipulate();
+            const float toolbarInset = Theme::viewportToolbarInset;
+            const bool toolbarBesideCube = contentRegionAvai.x >= viewportToolbarSize().x + VIEW_MANIPULATE_SIZE + VIEW_MANIPULATE_PADDING + toolbarInset*2;
+            const ImVec2 toolbarTopRight(
+                cursorPos.x+contentRegionAvai.x-toolbarInset-(toolbarBesideCube ? VIEW_MANIPULATE_SIZE+VIEW_MANIPULATE_PADDING : 0),
+                cursorPos.y+toolbarInset+(toolbarBesideCube ? 0 : VIEW_MANIPULATE_SIZE+VIEW_MANIPULATE_PADDING));
+            toolbarHovered = renderViewportToolbar(ui.gizmoSettings, toolbarTopRight, dragging);
+            // The floating toolbar already owns its mouse input; hovering it need not grey the axes.
+            ImGuizmo::Enable(dragging || !popupOpen);
             float aspectRatio = static_cast<float>(newWidth) / static_cast<float>(newHeight);
             glm::mat4x4 viewMatrix = m_editorCamera.viewMatrix();
             glm::mat4x4 projectionMatrix = m_editorCamera.projectionMatrix(aspectRatio);
@@ -194,8 +205,10 @@ void Editor::renderImgui(float deltaTime)
 
             if (m_selectedEntity.has_value() && m_selectedEntity->has<GE::TransformComponent>()) {
                 GE::TransformComponent& transformComponent = m_selectedEntity->get<GE::TransformComponent>();
-                ImGuizmo::OPERATION operations = ImGuizmo::OPERATION::TRANSLATE | ImGuizmo::OPERATION::ROTATE;
-                if (ImGuizmo::Manipulate(glm::value_ptr(viewMatrix), glm::value_ptr(projectionMatrix), operations, ImGuizmo::MODE::LOCAL, glm::value_ptr(transformComponent.worldTransform))) {
+                constexpr std::array<ImGuizmo::OPERATION, 3> operations = {ImGuizmo::TRANSLATE, ImGuizmo::ROTATE, ImGuizmo::SCALE};
+                const auto operation = operations.at(static_cast<int>(ui.gizmoSettings.tool));
+                const auto mode = ui.gizmoSettings.space == GizmoSpace::world ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
+                if (ImGuizmo::Manipulate(glm::value_ptr(viewMatrix), glm::value_ptr(projectionMatrix), operation, mode, glm::value_ptr(transformComponent.worldTransform))) {
                     glm::mat4x4 localTransform = transformComponent.worldTransform;
                     auto parent = m_selectedEntity->parent();
                     if (parent.has_value() && parent->has<GE::TransformComponent>())
@@ -225,7 +238,7 @@ void Editor::renderImgui(float deltaTime)
             }
         }
 
-        if (viewportMousePosition && viewportImageClicked && m_game.has_value() == false
+        if (viewportMousePosition && viewportImageClicked && m_game.has_value() == false && !toolbarHovered
             && (transformGizmoRendered == false || ImGuizmo::IsOver() == false)
             && ImGuizmo::IsUsingAny() == false
             && ImGuizmo::IsUsingViewManipulate() == false

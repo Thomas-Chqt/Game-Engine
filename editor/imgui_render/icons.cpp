@@ -1,5 +1,9 @@
 #include "icons.hpp"
 
+#include <array>
+#include <cmath>
+#include <numbers>
+
 namespace GE_Editor::Icons
 {
 
@@ -20,6 +24,34 @@ struct Canvas
 
 }
 
+void move(ImVec2 center, float size, ImU32 color, float stroke)
+{
+    const Canvas c{.center=center, .size=size, .color=color, .stroke=stroke};
+    c.line(5,12,19,12); c.line(12,5,12,19);
+    c.draw->AddTriangleFilled(c.p(2,12), c.p(6,9), c.p(6,15), color);
+    c.draw->AddTriangleFilled(c.p(22,12), c.p(18,9), c.p(18,15), color);
+    c.draw->AddTriangleFilled(c.p(12,2), c.p(9,6), c.p(15,6), color);
+    c.draw->AddTriangleFilled(c.p(12,22), c.p(9,18), c.p(15,18), color);
+}
+
+void rotate(ImVec2 center, float size, ImU32 color, float stroke)
+{
+    const Canvas c{.center=center, .size=size, .color=color, .stroke=stroke};
+    c.draw->PathArcTo(c.p(12,12), size*8.5f/24, .15f*std::numbers::pi_v<float>, 1.85f*std::numbers::pi_v<float>, 32);
+    c.draw->PathStroke(color, 0, stroke);
+    const std::array<ImVec2, 3> head = {c.p(15,9), c.p(20,9), c.p(20,4)};
+    c.draw->AddPolyline(head.data(), head.size(), color, 0, stroke);
+}
+
+void scale(ImVec2 center, float size, ImU32 color, float stroke)
+{
+    const Canvas c{.center=center, .size=size, .color=color, .stroke=stroke};
+    c.draw->AddRect(c.p(3,15), c.p(9,21), color, 0, 0, stroke);
+    c.line(9,15,20,4);
+    const std::array<ImVec2, 3> head = {c.p(13,4), c.p(20,4), c.p(20,11)};
+    c.draw->AddPolyline(head.data(), head.size(), color, 0, stroke);
+}
+
 void axes(ImVec2 center, float size, ImU32 color, float stroke)
 {
     const Canvas c{.center=center, .size=size, .color=color, .stroke=stroke};
@@ -27,6 +59,18 @@ void axes(ImVec2 center, float size, ImU32 color, float stroke)
     c.draw->AddTriangleFilled(c.p(7,2), c.p(4.5f,6), c.p(9.5f,6), color);
     c.draw->AddTriangleFilled(c.p(22,17), c.p(18,14.5f), c.p(18,19.5f), color);
     c.draw->AddTriangleFilled(c.p(18,6), c.p(13.5f,7), c.p(17,10.5f), color);
+}
+
+void world(ImVec2 center, float size, ImU32 color, float stroke)
+{
+    const Canvas c{.center=center, .size=size, .color=color, .stroke=stroke};
+    c.draw->AddCircle(c.p(12,12), size*9/24, color, 32, stroke);
+    for (int i=0; i<32; ++i) {
+        const float a = float(i)*6.2831853f/32;
+        c.draw->PathLineTo(c.p(12+std::cos(a)*4.5f, 12+std::sin(a)*9));
+    }
+    c.draw->PathStroke(color, ImDrawFlags_Closed, stroke);
+    c.line(3,12,21,12);
 }
 
 void camera(ImVec2 center, float size, ImU32 color, float stroke)
