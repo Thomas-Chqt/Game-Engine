@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -41,6 +42,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 constexpr float VIEW_MANIPULATE_SIZE = 64.0f;
@@ -262,6 +264,7 @@ void Editor::renderImgui(float deltaTime)
             ImGui::TextDisabled("No reusable scenes");
         ImGui::BeginDisabled(m_game.has_value());
         std::optional<int> sceneToDelete;
+        bool openRename = false;
         browserGrid(static_cast<int>(m_scenes.size()), [&](int index) {
             const auto sceneIndex = static_cast<std::size_t>(index);
             const auto& scene = m_scenes.at(sceneIndex);
@@ -270,6 +273,12 @@ void Editor::renderImgui(float deltaTime)
             if (ImGui::BeginPopupContextItem("scene_actions")) {
                 if (ImGui::MenuItem("Use as root"))
                     setRootScene(scene.snapshot());
+                if (ImGui::MenuItem("Rename")) {
+                    ui.sceneToRename = sceneIndex;
+                    ui.sceneNameBuffer.assign(scene.name().begin(), scene.name().end());
+                    ui.sceneNameBuffer.push_back('\0');
+                    openRename = true;
+                }
                 if (ImGui::MenuItem("Delete", nullptr, false, ImGui::GetDragDropPayload() == nullptr))
                     sceneToDelete = index;
                 ImGui::EndPopup();
@@ -288,6 +297,33 @@ void Editor::renderImgui(float deltaTime)
         if (sceneToDelete)
             m_scenes.erase(m_scenes.begin() + *sceneToDelete);
         ImGui::EndDisabled();
+        if (openRename)
+            ImGui::OpenPopup("Rename scene");
+    }
+    if (ImGui::BeginPopupModal("Rename scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (ui.sceneToRename) {
+            if (ImGui::IsWindowAppearing())
+                ImGui::SetKeyboardFocusHere();
+            auto& name = ui.sceneNameBuffer;
+            const bool confirmed = ImGui::InputText("Name", name.data(), name.size(),
+                ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackResize,
+                resizeTextInputBuffer, &name);
+            const bool validName = std::ranges::any_of(std::string_view(name.data()), [](unsigned char c) { return !std::isspace(c); });
+            ImGui::BeginDisabled(!validName);
+            const bool rename = ImGui::Button("Rename");
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            const bool cancel = ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
+            if (validName && (rename || confirmed)) {
+                m_scenes[*ui.sceneToRename].setName(name.data());
+                ui.sceneToRename.reset();
+            }
+            if (cancel)
+                ui.sceneToRename.reset();
+        }
+        if (!ui.sceneToRename)
+            ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
     }
     const ImGuiID scenesDock = ImGui::GetWindowDockID();
     ImGui::End();

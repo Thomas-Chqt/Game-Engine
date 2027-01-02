@@ -213,6 +213,7 @@ void Editor::loadProject(Project&& project)
 {
     ZoneScoped;
 
+    m_uiState->sceneToRename.reset();
     if (m_game.has_value())
         stopGame();
     m_editorRootScene = GE::Scene{};

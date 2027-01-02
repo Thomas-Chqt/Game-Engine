@@ -11,6 +11,14 @@
 
 namespace GE_Editor
 {
+inline int resizeTextInputBuffer(ImGuiInputTextCallbackData* data)
+{
+    auto& buffer = *static_cast<std::vector<char>*>(data->UserData);
+    buffer.resize(data->BufSize);
+    data->Buf = buffer.data();
+    return 0;
+}
+
 struct AssetBrowserState
 {
     ImGuiTextFilter search;

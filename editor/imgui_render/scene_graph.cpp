@@ -57,14 +57,7 @@ void renameField(GE::Entity entity, SceneGraphState& rename, ImVec2 min, ImVec2 
     if (firstFrame) { ImGui::SetKeyboardFocusHere(); rename.focus = false; }
     const bool confirmed = ImGui::InputText("##rename", rename.buffer.data(), rename.buffer.size(),
         ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackResize,
-        [](ImGuiInputTextCallbackData* data) {
-            if (data->EventFlag == ImGuiInputTextFlags_CallbackResize) {
-                auto& buffer = *static_cast<std::vector<char>*>(data->UserData);
-                buffer.resize(data->BufTextLen+1);
-                data->Buf = buffer.data();
-            }
-            return 0;
-        }, &rename.buffer);
+        resizeTextInputBuffer, &rename.buffer);
     if (confirmed || (!firstFrame && ImGui::IsItemDeactivated())) rename.commit();
     ImGui::PopStyleVar();
     ImGui::PopID();
