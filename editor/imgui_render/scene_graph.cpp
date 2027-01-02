@@ -64,39 +64,86 @@ void renameField(GE::Entity entity, SceneGraphState& rename, ImVec2 min, ImVec2 
     ImGui::PopID();
 }
 
+glm::mat4 inheritedTransform(std::optional<GE::Entity> parent)
+{
+    while (parent && !parent->has<GE::TransformComponent>())
+        parent = parent->parent();
+    return parent ? parent->worldTransform() : glm::mat4(1.0f);
+}
+
+void restoreLocalTransform(GE::Entity entity, const glm::mat4& inverseParentTransform)
+{
+    if (!entity.has<GE::TransformComponent>()) {
+        for (auto child = entity.firstChild(); child; child = child->nextChild())
+            restoreLocalTransform(*child, inverseParentTransform);
+        return;
+    }
+
+    auto& transform = entity.get<GE::TransformComponent>();
+    glm::vec3 scale;
+    glm::quat rotation;
+    glm::vec3 position;
+    glm::vec3 skew;
+    glm::vec4 perspective;
+    if (glm::decompose(inverseParentTransform * transform.worldTransform, scale, rotation, position, skew, perspective)) {
+        transform.scale = scale;
+        transform.rotation = rotation;
+        transform.position = position;
+    }
+}
+
 void reparentKeepingWorldTransform(GE::Entity& entity, std::optional<GE::Entity> newParent)
 {
-    assert(entity.has<GE::TransformComponent>());
-
-    const glm::mat4 worldTransform = entity.worldTransform();
-
-    if (auto currentParent = entity.parent())
+    auto currentParent = entity.parent();
+    const auto oldParentTransform = inheritedTransform(currentParent);
+    const auto newParentTransform = inheritedTransform(newParent);
+    if (currentParent)
         currentParent->removeChild(entity);
     if (newParent)
         newParent->addChild(entity);
 
-    const glm::mat4 parentWorldTransform = newParent && newParent->has<GE::TransformComponent>()
-        ? newParent->worldTransform()
-        : glm::mat4(1.0f);
-    const glm::mat4 localTransform = glm::inverse(parentWorldTransform) * worldTransform;
-
-    GE::TransformComponent& transform = entity.get<GE::TransformComponent>();
-    [[maybe_unused]] glm::vec3 skew;
-    [[maybe_unused]] glm::vec4 perspective;
-    [[maybe_unused]] const bool decomposed = glm::decompose(
-        localTransform,
-        transform.scale,
-        transform.rotation,
-        transform.position,
-        skew,
-        perspective
-    );
-    assert(decomposed);
-
+    if (oldParentTransform != newParentTransform)
+        restoreLocalTransform(entity, glm::inverse(newParentTransform));
     entity.updateTransformHierarchy();
 }
 
-bool sceneGrapRow(GE::Entity& entity, std::unordered_set<GE::EntityID>& selection, SceneGraphState& rename)
+std::vector<GE::Entity> selectedRoots(GE::Scene& scene, const std::unordered_set<GE::EntityID>& selection)
+{
+    // Keep each selected subtree intact when its descendants are also selected.
+    return selection
+        | std::views::transform([&](GE::EntityID id) { return GE::Entity{&scene.ecsRegistry(), id}; })
+        | std::views::filter([&](GE::Entity entity) {
+            for (auto parent = entity.parent(); parent; parent = parent->parent()) {
+                if (selection.contains(parent->entityId))
+                    return false;
+            }
+            return true;
+        }) | std::ranges::to<std::vector>();
+}
+
+void groupSelection(GE::Scene& scene, std::unordered_set<GE::EntityID>& selection)
+{
+    auto roots = selectedRoots(scene, selection);
+    assert(!roots.empty());
+
+    auto commonParent = roots.front().parent();
+    if (!std::ranges::all_of(roots, [&](GE::Entity entity) { return entity.parent() == commonParent; }))
+        commonParent.reset();
+
+    auto group = scene.newEntity("Group");
+    group.emplace<GE::TransformComponent>();
+    if (commonParent)
+        commonParent->addChild(group);
+    group.updateTransformHierarchy();
+
+    for (auto& entity : roots)
+        reparentKeepingWorldTransform(entity, group);
+    selectEntity(selection, group.entityId, false);
+}
+
+enum class SelectionAction { none, group };
+
+bool sceneGrapRow(GE::Entity& entity, std::unordered_set<GE::EntityID>& selection, SceneGraphState& rename, SelectionAction& selectionAction)
 {
     ZoneScoped;
     bool node_open = false;
@@ -140,7 +187,7 @@ bool sceneGrapRow(GE::Entity& entity, std::unordered_set<GE::EntityID>& selectio
         {
             assert(payload->DataSize == sizeof(GE::Entity));
             GE::Entity& droped = *reinterpret_cast<GE::Entity*>(payload->Data); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
-            if (droped.isParentOf(entity) == false)
+            if (droped != entity && droped.isParentOf(entity) == false)
                 reparentKeepingWorldTransform(droped, entity);
         }
         ImGui::EndDragDropTarget();
@@ -170,6 +217,9 @@ bool sceneGrapRow(GE::Entity& entity, std::unordered_set<GE::EntityID>& selectio
             });
         }
 
+        if (selected && selection.size() > 1)
+            items.emplace_back("Group", [&] { selectionAction = SelectionAction::group; });
+
         menuFromPath(items);
 
         ImGui::EndPopup();
@@ -183,7 +233,7 @@ bool sceneGrapRow(GE::Entity& entity, std::unordered_set<GE::EntityID>& selectio
     if (node_open && entity.hasChild())
     {
         for (auto& child : entity.children()) {
-            if (sceneGrapRow(child, selection, rename))
+            if (sceneGrapRow(child, selection, rename, selectionAction))
                 ImGui::TreePop();
         }
     }
@@ -201,6 +251,7 @@ void renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& 
         || !editedScene.ecsRegistry().isValidEntityID(rename.entity->entityId)))
         rename.entity.reset();
     rename.rendered = false;
+    auto selectionAction = SelectionAction::none;
     if (ImGui::BeginChild("scene_graph_child"))
     {
         TracyCZoneN(TracyCZoneN_a, "build_root_entities", true);
@@ -212,7 +263,7 @@ void renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& 
 
         TracyCZoneN(TracyCZoneN_b, "render_graph_rows", true);
         for (auto entity : rootEntities) {
-            if (sceneGrapRow(entity, selection, rename))
+            if (sceneGrapRow(entity, selection, rename, selectionAction))
                 ImGui::TreePop();
         }
         TracyCZoneEnd(TracyCZoneN_b);
@@ -240,6 +291,8 @@ void renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& 
                     selectEntity(selection, newEntity.entityId, false);
                 }}
             }));
+            if (selection.size() > 1 && ImGui::MenuItem("Group"))
+                selectionAction = SelectionAction::group;
             ImGui::EndPopup();
         }
         ImGui::EndChild();
@@ -254,6 +307,8 @@ void renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& 
         }
         ImGui::EndDragDropTarget();
     }
+    if (selectionAction == SelectionAction::group)
+        groupSelection(editedScene, selection);
     ImGui::PopStyleVar();
 }
 
