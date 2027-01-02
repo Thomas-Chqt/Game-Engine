@@ -14,6 +14,8 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <optional>
+
 namespace YAML
 {
 template<typename T>
@@ -40,11 +42,17 @@ public:
     void setViewMatrix(const glm::mat4& viewMatrix);
     void onMoveInput(const glm::vec2& value);
     void onRotationInput(const glm::vec2& value);
+    void onUpdate(float deltaTime);
 
     ~EditorCamera() = default;
 
 private:
+    void move(const glm::vec2& value, float deltaTime);
+    void rotate(const glm::vec2& value, float deltaTime);
     glm::mat4 rotationMatrix() const;
+
+    std::optional<glm::vec2> m_moveInput;
+    std::optional<glm::vec2> m_rotationInput;
 
     glm::vec3 m_position = { 0.0f, 0.0f, 0.0f };
     glm::quat m_rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);

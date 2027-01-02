@@ -32,6 +32,7 @@
 #include <ranges>
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <memory>
 #include <thread>
 #include <utility>
@@ -97,9 +98,17 @@ Application::Application()
 
 void Application::run()
 {
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point previousFrameTime;
     m_running = true;
     while (true)
     {
+        const auto frameTime = Clock::now();
+        const float deltaTime = previousFrameTime == Clock::time_point{}
+            ? 1.0f / 60.0f
+            : std::chrono::duration<float>(frameTime - previousFrameTime).count();
+        previousFrameTime = frameTime;
+
         TracyCZoneN(glfwPollEventsCtx, "Application::poll events", true);
         ::glfwPollEvents();
         TracyCZoneEnd(glfwPollEventsCtx);
@@ -112,7 +121,7 @@ void Application::run()
         if (m_running == false)
             break;
 
-        onUpdate();
+        onUpdate(deltaTime);
 
         FrameGraphBuilder frameGraphBuilder;
         recordFrameGraph(frameGraphBuilder);

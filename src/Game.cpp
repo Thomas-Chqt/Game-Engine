@@ -75,6 +75,15 @@ Game::Game(const Descriptor& desc)
         setupSceneScripts(*this, m_rootScene, *m_scriptLibrary);
 }
 
+void Game::update(float deltaTime)
+{
+    for (auto [scriptComponent] : m_rootScene.ecsRegistry() | ECSView<ScriptComponent>())
+    {
+        if (scriptComponent.instance)
+            scriptComponent.instance->onUpdate(deltaTime);
+    }
+}
+
 Game::~Game()
 {
     if (m_scriptLibrary)

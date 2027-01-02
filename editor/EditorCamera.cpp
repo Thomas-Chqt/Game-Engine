@@ -18,6 +18,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <utility>
 
 namespace GE_Editor
 {
@@ -25,8 +26,8 @@ namespace GE_Editor
 namespace
 {
 
-constexpr float kMoveStepPerFrame = 5.0f / 60.0f;
-constexpr float kRotateStepPerFrame = 1.5f / 60.0f;
+constexpr float kMoveSpeed = 5.0f;
+constexpr float kRotateSpeed = 1.5f;
 
 bool isFinite(const glm::mat4& matrix)
 {
@@ -87,13 +88,32 @@ void EditorCamera::setViewMatrix(const glm::mat4& viewMatrix)
 
 void EditorCamera::onMoveInput(const glm::vec2& value)
 {
-    m_position += glm::vec3(rotationMatrix() * glm::vec4(glm::vec3{ value.x, 0.0f, -value.y } * kMoveStepPerFrame, 0.0f));
+    m_moveInput = value;
 }
 
 void EditorCamera::onRotationInput(const glm::vec2& value)
 {
-    const glm::quat yawDelta = glm::angleAxis(-value.y * kRotateStepPerFrame, glm::vec3(0.0f, 1.0f, 0.0f));
-    const glm::quat pitchDelta = glm::angleAxis(value.x * kRotateStepPerFrame, glm::vec3(1.0f, 0.0f, 0.0f));
+    m_rotationInput = value;
+}
+
+void EditorCamera::onUpdate(float deltaTime)
+{
+    if (const auto input = std::exchange(m_moveInput, std::nullopt))
+        move(*input, deltaTime);
+    if (const auto input = std::exchange(m_rotationInput, std::nullopt))
+        rotate(*input, deltaTime);
+}
+
+void EditorCamera::move(const glm::vec2& value, float deltaTime)
+{
+    m_position += glm::vec3(rotationMatrix() * glm::vec4(glm::vec3{ value.x, 0.0f, -value.y } * (kMoveSpeed * deltaTime), 0.0f));
+}
+
+void EditorCamera::rotate(const glm::vec2& value, float deltaTime)
+{
+    const float angle = kRotateSpeed * deltaTime;
+    const glm::quat yawDelta = glm::angleAxis(-value.y * angle, glm::vec3(0.0f, 1.0f, 0.0f));
+    const glm::quat pitchDelta = glm::angleAxis(value.x * angle, glm::vec3(1.0f, 0.0f, 0.0f));
     m_rotation = glm::normalize(yawDelta * m_rotation * pitchDelta);
 }
 

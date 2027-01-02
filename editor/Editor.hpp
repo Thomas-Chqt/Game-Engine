@@ -22,7 +22,8 @@
 #include <Game-Engine/Entity.hpp>
 
 #include <future>
-#include <imgui.h>
+#include <functional>
+#include <memory>
 
 #include <cassert>
 #include <cstdint>
@@ -30,11 +31,14 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 namespace GE_Editor
 {
+
+struct EditorUiState;
 
 class Editor : public GE::Application
 {
@@ -45,7 +49,7 @@ public:
 
     Editor(std::span<const char*> args);
 
-    void onUpdate() override;
+    void onUpdate(float deltaTime) override;
     void onEvent(GE::Event& event) override;
 
     void recordFrameGraph(GE::FrameGraphBuilder&) override;
@@ -59,13 +63,16 @@ public:
     void startGame();
     void stopGame();
 
-    ~Editor() override = default;
+    ~Editor() override;
 
 private:
     void setPrimaryInputContext(GE::InputContext&);
     void processDropedFiles();
-    void renderImgui();
+    void renderImgui(float deltaTime);
     void insertScene(const GE::Scene&);
+    void selectAllEntities();
+
+    std::unique_ptr<EditorUiState> m_uiState;
 
     std::unique_ptr<void, std::function<void(void*)>> m_imguiGuard;
 
@@ -84,13 +91,19 @@ private:
 
     EditorCamera m_editorCamera;
     GE::Scene m_editorRootScene;
-    std::optional<GE::Entity> m_selectedEntity;
+    std::unordered_set<GE::EntityID> m_selectedEntities;
 
     std::optional<GE::Game> m_game;
 
     std::pair<uint32_t, uint32_t> m_viewportSize = {0, 0};
-    std::optional<std::pair<uint32_t, uint32_t>> m_viewportReadbackRequest;
+    struct ViewportReadbackRequest
+    {
+        std::pair<uint32_t, uint32_t> mousePosition;
+        bool toggleSelection;
+    };
+    std::optional<ViewportReadbackRequest> m_viewportReadbackRequest;
     std::future<std::optional<GE::EntityID>> m_viewportReadbackFuture;
+    bool m_viewportReadbackToggleSelection = false;
 
     std::optional<GE::ScriptLibrary> m_scriptLibrary;
 

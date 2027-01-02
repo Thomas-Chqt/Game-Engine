@@ -8,6 +8,8 @@
  */
 
 #include "Editor.hpp"
+#include "EditorTheme.hpp"
+#include "EditorUiState.hpp"
 #include "Game-Engine/AssetHandle.hpp"
 #include "Project.hpp"
 #include "yaml_convert/convert_project.hpp"
@@ -106,8 +108,11 @@ std::expected<Project, std::string> loadProjectFile(const std::filesystem::path&
 }
 
 Editor::Editor(std::span<const char*> args)
+    : m_uiState(std::make_unique<EditorUiState>())
 {
     ImGui::CreateContext();
+    Theme::apply();
+    Theme::loadFont();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.IniFilename = nullptr;
@@ -117,10 +122,8 @@ Editor::Editor(std::span<const char*> args)
 
     ImGuiPlatformIO& platformIO = ImGui::GetPlatformIO();
     platformIO.Platform_GetClipboardTextFn = [](ImGuiContext*) {
-        static std::string clipboardText;
         auto& window = *static_cast<GE::Window*>(ImGui::GetIO().BackendPlatformUserData);
-        clipboardText = window.clipboardString();
-        return clipboardText.c_str();
+        return window.clipboardString().data();
     };
     platformIO.Platform_SetClipboardTextFn = [](ImGuiContext*, const char* text) {
         auto& window = *static_cast<GE::Window*>(ImGui::GetIO().BackendPlatformUserData);
@@ -171,39 +174,42 @@ Editor::Editor(std::span<const char*> args)
     });
     m_editorInputContext.addInput("camera_rotate", editorCameraRotationInput);
 
-    m_editorInputContext.setInputCallback<GE::Range2DInput>("camera_move", [this](const glm::vec2& value) { m_editorCamera.onMoveInput(value); }) ;
+    m_editorInputContext.setInputCallback<GE::Range2DInput>("camera_move", [this](const glm::vec2& value) {
+        const bool macShortcuts = ImGui::GetIO().ConfigMacOSXBehaviors;
+        const auto leftModifier = static_cast<GE::KeyboardButton>(macShortcuts ? GLFW_KEY_LEFT_SUPER : GLFW_KEY_LEFT_CONTROL);
+        const auto rightModifier = static_cast<GE::KeyboardButton>(macShortcuts ? GLFW_KEY_RIGHT_SUPER : GLFW_KEY_RIGHT_CONTROL);
+        const bool shortcutModifierDown = window().isPressed(leftModifier) || window().isPressed(rightModifier);
+        // Read the native keys before ImGui processes the frame so Select All cannot strafe the camera.
+        m_editorCamera.onMoveInput({shortcutModifierDown ? std::max(value.x, 0.0f) : value.x, value.y});
+    });
     m_editorInputContext.setInputCallback<GE::Range2DInput>("camera_rotate", [this](const glm::vec2& value) { m_editorCamera.onRotationInput(value); });
 
     pushInputContext(&m_editorInputContext);
     pushInputContext(&m_imguiInputContext);
 }
 
-void Editor::onUpdate()
+void Editor::onUpdate(float deltaTime)
 {
     ZoneScopedN("Editor::onUpdate");
+    m_editorCamera.onUpdate(deltaTime);
     processDropedFiles();
 
     if (m_game.has_value())
     {
         ZoneScopedN("Editor::game update");
-        // game update
-        // TODO ? maybe move into game class
-        for (auto [scriptComponent] : m_game->rootScene().ecsRegistry() | GE::ECSView<GE::ScriptComponent>())
-        {
-            if (scriptComponent.instance)
-                scriptComponent.instance->onUpdate();
-        }
+        m_game->update(deltaTime);
     }
 
     if (m_viewportReadbackFuture.valid() && m_viewportReadbackFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         auto value = m_viewportReadbackFuture.get();
-        if (!value || !m_editorRootScene.ecsRegistry().isValidEntityID(*value))
-            m_selectedEntity.reset();
-        else
-            m_selectedEntity = GE::Entity{&m_editorRootScene.ecsRegistry(), *value};
+        auto& registry = m_editorRootScene.ecsRegistry();
+        if (value && registry.isValidEntityID(*value))
+            selectEntity(m_selectedEntities, *value, m_viewportReadbackToggleSelection);
+        else if (!m_viewportReadbackToggleSelection)
+            m_selectedEntities.clear();
     }
 
-    renderImgui();
+    renderImgui(deltaTime);
 }
 
 void Editor::onEvent(GE::Event& event)
@@ -215,6 +221,7 @@ void Editor::loadProject(Project&& project)
 {
     ZoneScoped;
 
+    m_uiState->sceneToRename.reset();
     if (m_game.has_value())
         stopGame();
     m_editorRootScene = GE::Scene{};
@@ -242,7 +249,9 @@ void Editor::loadProject(Project&& project)
 
     m_editorCamera = project.editorCamera;
     setRootScene(std::move(project.rootScene));
-    m_selectedEntity = project.selectedEntityId.transform([&](GE::EntityID id){ return GE::Entity{&m_editorRootScene.ecsRegistry(), id}; });
+    auto& registry = m_editorRootScene.ecsRegistry();
+    std::erase_if(project.selectedEntityIds, [&](GE::EntityID id) { return !registry.isValidEntityID(id); });
+    m_selectedEntities = std::move(project.selectedEntityIds);
 
 
     ImGui::LoadIniSettingsFromMemory(project.imguiSettings.c_str());
@@ -269,7 +278,7 @@ void Editor::saveProject()
         .rootScene = m_editorRootScene.snapshot(),
 
         .editorCamera = m_editorCamera,
-        .selectedEntityId = m_selectedEntity.transform([](const GE::Entity& entity){ return entity.entityId; }),
+        .selectedEntityIds = m_selectedEntities,
 
         .imguiSettings = ImGui::SaveIniSettingsToMemory(),
     };
@@ -288,15 +297,19 @@ void Editor::saveProject()
         throw std::runtime_error("failed to open project file for writing");
 
     file << out.c_str();
+    file.flush();
     if (!file.good())
         throw std::runtime_error("failed to write project file");
 }
 
 void Editor::setRootScene(GE::Scene scene)
 {
+    m_uiState->componentInspector = {};
+    m_uiState->sceneGraph = {};
+    m_uiState->selectionGizmo.cancel();
     m_viewportReadbackFuture = {};
     m_viewportReadbackRequest.reset();
-    m_selectedEntity.reset();
+    m_selectedEntities.clear();
     m_editorRootScene = std::move(scene);
     GE::loadEntityAssets(m_editorRootScene.ecsRegistry(), assetManager());
 }
@@ -312,6 +325,21 @@ void Editor::insertScene(const GE::Scene& source)
         assert(!meshComponent.mesh.isValid());
         meshComponent.mesh = GE::AssetHandle<GE::Mesh>(meshComponent.mesh.id(), assetManager());
     });
+
+    m_viewportReadbackFuture = {};
+    m_viewportReadbackRequest.reset();
+    m_selectedEntities = std::move(insertedIds);
+}
+
+void Editor::selectAllEntities()
+{
+    m_viewportReadbackFuture = {};
+    m_viewportReadbackRequest.reset();
+    auto& registry = m_editorRootScene.ecsRegistry();
+    m_selectedEntities.clear();
+    m_selectedEntities.reserve(registry.entityCount());
+    for (auto id : registry)
+        m_selectedEntities.insert(id);
 }
 
 void Editor::reloadScriptLib()
@@ -346,6 +374,8 @@ void Editor::stopGame()
     m_game.reset();
 }
 
+Editor::~Editor() = default;
+
 void Editor::setPrimaryInputContext(GE::InputContext& inputContext)
 {
     popInputContext();
@@ -379,6 +409,7 @@ void Editor::processDropedFiles()
                 GE::GltfImporter importer(assetContainers(), droppedFile.value());
                 // TODO : let user inspect the file and choose what need to be imported
                 auto [registry, scene] = std::move(importer).extract();
+                scene.setName(droppedFile->stem().string());
                 assetRegistry().insert(std::move(registry));
                 m_scenes.push_back(std::move(scene));
             }
@@ -464,8 +495,9 @@ void Editor::recordFrameGraph(GE::FrameGraphBuilder& builder)
             }
         });
 
+        m_viewportReadbackToggleSelection = m_viewportReadbackRequest->toggleSelection;
         m_viewportReadbackFuture = builder.readback(readBackBuffer, [
-            mousePos=*m_viewportReadbackRequest,
+            mousePos=m_viewportReadbackRequest->mousePosition,
             viewportSize=m_viewportSize,
             pickingEntities = std::move(pickingEntities)
         ](std::span<std::byte> bytes) -> std::optional<GE::EntityID> {

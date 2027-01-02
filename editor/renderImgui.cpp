@@ -7,6 +7,9 @@
  */
 
 #include "Editor.hpp"
+#include "EditorTheme.hpp"
+#include "EditorUiState.hpp"
+#include "imgui_render/browser_grid.hpp"
 #include "ImGuizmo.h"
 #include "imgui_render/imgui_render.hpp"
 
@@ -14,12 +17,8 @@
 #include <Game-Engine/Components.hpp>
 #include <Game-Engine/ECSRegistry.hpp>
 #include <Game-Engine/Entity.hpp>
-#include <Game-Engine/GltfImporter.hpp>
 #include <Game-Engine/Scene.hpp>
 
-#define GLM_ENABLE_EXPERIMENTAL
-#include <glm/gtx/matrix_decompose.hpp>
-#include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 #include <imgui.h>
@@ -30,48 +29,32 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
-#include <concepts>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
-#include <cctype>
-#include <chrono>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <format>
 #include <functional>
 #include <optional>
-#include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
-#include <variant>
 
-constexpr float TILE_SIZE = 60.0f;
 constexpr float VIEW_MANIPULATE_SIZE = 64.0f;
 constexpr float VIEW_MANIPULATE_PADDING = 4.0f;
 constexpr float VIEW_MANIPULATE_ORBIT_DISTANCE = 8.0f;
 
-namespace
-{
-
-using EditableEntityComponents = GE::TypeList<GE::NameComponent, GE::TransformComponent, GE::CameraComponent, GE::LightComponent, GE::ScriptComponent, GE::MeshComponent>;
-
-template<typename T> struct EditableEntityComponentTraits;
-template<> struct EditableEntityComponentTraits<GE::NameComponent>      { static constexpr const char* label = "Name component";      };
-template<> struct EditableEntityComponentTraits<GE::TransformComponent> { static constexpr const char* label = "Transform component"; };
-template<> struct EditableEntityComponentTraits<GE::CameraComponent>    { static constexpr const char* label = "Camera component";    };
-template<> struct EditableEntityComponentTraits<GE::LightComponent>     { static constexpr const char* label = "Light component";     };
-template<> struct EditableEntityComponentTraits<GE::ScriptComponent>    { static constexpr const char* label = "Script component";    };
-template<> struct EditableEntityComponentTraits<GE::MeshComponent>      { static constexpr const char* label = "Mesh component";      };
-
-} // namespace
-
 namespace GE_Editor
 {
 
-void Editor::renderImgui()
+void Editor::renderImgui(float deltaTime)
 {
     ZoneScopedN("Editor::renderImgui");
 
+    auto& ui = *m_uiState;
+    auto& registry = m_editorRootScene.ecsRegistry();
     ImGuiIO& io = ImGui::GetIO();
     const auto [width, height] = window().size();
     const auto [framebufferWidth, framebufferHeight] = window().frameBufferSize();
@@ -81,13 +64,7 @@ void Editor::renderImgui()
         height > 0 ? static_cast<float>(framebufferHeight) / static_cast<float>(height) : 1.0f
     );
 
-    static std::chrono::steady_clock::time_point previousFrameTime;
-    const auto currentTime = std::chrono::steady_clock::now();
-    const float elapsedTime = previousFrameTime == std::chrono::steady_clock::time_point{}
-        ? 1.0f / 60.0f
-        : std::chrono::duration<float>(currentTime - previousFrameTime).count();
-    io.DeltaTime = std::max(elapsedTime, 0.00001f);
-    previousFrameTime = currentTime;
+    io.DeltaTime = std::max(deltaTime, 0.00001f);
 
     if (io.WantSetMousePos)
         window().setCursorPos(io.MousePos.x, io.MousePos.y);
@@ -124,36 +101,50 @@ void Editor::renderImgui()
     gfx::imgui::newFrame(device());
     TracyCZoneEnd(imguiNewFrameCtx);
 
-    static bool projectPropertiesOpen = false;
-    static bool assetManagerWindowOpen = false;
-    static std::filesystem::path resourceBrowserSubDir;
-
     ImGui::NewFrame();
     ImGuizmo::BeginFrame();
-
     ImGui::DockSpaceOverViewport();
 
+    const bool canSave = m_projectFilePath.has_value() && !m_projectFilePath->empty();
+    const auto save = [this, &ui] {
+        try {
+            saveProject();
+            ui.statusMessage = "Project saved";
+            ui.statusUntil = ImGui::GetTime() + 3.0;
+        }
+        catch (const std::exception& error) {
+            ui.statusMessage = std::format("Save failed: {}", error.what());
+            ui.statusUntil = ImGui::GetTime() + 8.0;
+        }
+    };
     if (ImGui::BeginMainMenuBar())
     {
-        const bool canRun = !m_game && m_editorRootScene.activeCamera();
+        if (ImGui::BeginMenu("File")) {
+            ImGui::MenuItem("New", nullptr, false, false);
+            ImGui::MenuItem("Open", nullptr, false, false);
+            if (ImGui::MenuItem("Save", nullptr, false, canSave)) save();
+            ImGui::EndMenu();
+        }
         menuFromPath(std::to_array<MenuItem>({
-            {"file/new",                  {}},
-            {"file/open",                 {}},
-            {"file/save",                 m_projectFilePath.has_value() && !m_projectFilePath->empty() ? [this] { saveProject(); } : std::function<void()>()},
-            {"project/properties",        []{ projectPropertiesOpen = true; }},
-            {"project/reload script lib", m_scriptLibPath.has_value() && std::filesystem::exists(*m_scriptLibPath) && !m_game.has_value() ? [this]() { reloadScriptLib(); } : std::function<void()>()},
-            {"project/run",               canRun ? [this]() { startGame(); } : std::function<void()>()},
-            {"project/stop",              m_game.has_value() ? [this]() { stopGame(); } : std::function<void()>()},
-            {"debug/asset manager",       []{ assetManagerWindowOpen = true; }},
-
+            {"Project/Properties",        [&ui]{ ui.projectPropertiesOpen = true; }},
+            {"Project/Reload script library", m_scriptLibPath.has_value() && std::filesystem::exists(*m_scriptLibPath) && !m_game.has_value() ? [this]() { reloadScriptLib(); } : std::function<void()>()},
+            {"Debug/Asset manager",       [&ui]{ ui.assetManagerWindowOpen = true; }},
         }));
+        if (ImGui::GetTime() < ui.statusUntil) {
+            ImGui::Separator();
+            ImGui::TextUnformatted(ui.statusMessage.c_str());
+        }
+        ImGui::EndMainMenuBar();
     }
-    ImGui::EndMainMenuBar();
 
+    bool selectionGizmoRendered = false;
     if (ImGui::Begin("viewport"))
     {
         ZoneScopedN("ImGuiWindow(\"viewport\")");
-        static std::variant<std::string, uint64_t> textureIdPlaceholder = std::string("viewportBackBuffer");
+
+        const bool selectAll = !m_game && selectAllShortcut();
+        if (selectAll)
+            selectAllEntities();
 
         ImVec2 cursorPos = ImGui::GetCursorScreenPos();
         ImVec2 contentRegionAvai = ImGui::GetContentRegionAvail();
@@ -163,7 +154,7 @@ void Editor::renderImgui()
         uint32_t newWidth = contentRegionAvai.x <= 0 ? 1 : static_cast<uint32_t>(contentRegionAvai.x);
         uint32_t newHeight = contentRegionAvai.y <= 0 ? 1 : static_cast<uint32_t>(contentRegionAvai.y);
 
-        ImGui::Image(&textureIdPlaceholder, contentRegionAvai);
+        ImGui::Image(&ui.viewportTexture, contentRegionAvai);
         const bool viewportImageClicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
 
         std::optional<std::pair<uint32_t, uint32_t>> viewportMousePosition;
@@ -182,6 +173,7 @@ void Editor::renderImgui()
             m_viewportSize = {newWidth, newHeight};
         }
 
+        bool sceneDropped = false;
         if (ImGui::BeginDragDropTarget())
         {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("scene_dnd"); payload && payload->IsDelivery() && m_game.has_value() == false)
@@ -192,106 +184,177 @@ void Editor::renderImgui()
                 assert(sceneIndex < m_scenes.size());
                 // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
                 insertScene(m_scenes[sceneIndex]);
+                sceneDropped = true;
             }
             ImGui::EndDragDropTarget();
         }
 
-        bool transformGizmoRendered = false;
+        ui.selectionGizmo.cancelIfSelectionChanged(m_selectedEntities);
+        const bool dragging = ImGuizmo::IsUsingAny() || ImGuizmo::IsUsingViewManipulate();
+        const float toolbarInset = Theme::viewportToolbarInset;
+        const float centerX = contentRegionAvai.x * 0.5f;
+        const auto playbackSize = viewportPlaybackSize();
+        const float playbackRight = centerX + playbackSize.x * 0.5f;
+        const bool canStart = !m_game && !dragging && m_editorRootScene.activeCamera();
+        const auto playback = renderViewportPlayback(ImVec2(cursorPos.x + centerX, cursorPos.y + toolbarInset), canStart, m_game.has_value());
+        if (playback.start)
+            startGame();
+        else if (playback.stop)
+            stopGame();
+
+        bool transformGizmoHovered = false;
+        bool toolbarHovered = false;
         if (m_game.has_value() == false) {
+            const bool popupOpen = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+            const float cubeLeft = std::max(0.0f, contentRegionAvai.x - VIEW_MANIPULATE_SIZE - VIEW_MANIPULATE_PADDING);
+            const float cubeTop = cubeLeft >= playbackRight + VIEW_MANIPULATE_PADDING
+                ? VIEW_MANIPULATE_PADDING
+                : toolbarInset + playbackSize.y + VIEW_MANIPULATE_PADDING;
+            const bool toolbarBesideCube = cubeLeft - viewportToolbarSize().x - toolbarInset * 2 >= playbackRight;
+            const ImVec2 toolbarTopRight(
+                cursorPos.x + (toolbarBesideCube ? cubeLeft : contentRegionAvai.x) - toolbarInset,
+                cursorPos.y + toolbarInset + (toolbarBesideCube ? 0.0f : cubeTop + VIEW_MANIPULATE_SIZE));
+            toolbarHovered = renderViewportToolbar(ui.gizmoSettings, toolbarTopRight, dragging, m_selectedEntities.size() > 1);
+            // The floating toolbar already owns its mouse input; hovering it need not grey the axes.
+            ImGuizmo::Enable(dragging || !popupOpen);
             float aspectRatio = static_cast<float>(newWidth) / static_cast<float>(newHeight);
             glm::mat4x4 viewMatrix = m_editorCamera.viewMatrix();
             glm::mat4x4 projectionMatrix = m_editorCamera.projectionMatrix(aspectRatio);
             ImGuizmo::SetDrawlist();
 
-            if (m_selectedEntity.has_value() && m_selectedEntity->has<GE::TransformComponent>()) {
-                GE::TransformComponent& transformComponent = m_selectedEntity->get<GE::TransformComponent>();
-                ImGuizmo::OPERATION operations = ImGuizmo::OPERATION::TRANSLATE | ImGuizmo::OPERATION::ROTATE;
-                if (ImGuizmo::Manipulate(glm::value_ptr(viewMatrix), glm::value_ptr(projectionMatrix), operations, ImGuizmo::MODE::LOCAL, glm::value_ptr(transformComponent.worldTransform))) {
-                    glm::mat4x4 localTransform = transformComponent.worldTransform;
-                    auto parent = m_selectedEntity->parent();
-                    if (parent.has_value() && parent->has<GE::TransformComponent>())
-                        localTransform = glm::inverse(parent->worldTransform()) * transformComponent.worldTransform;
-                    [[maybe_unused]] glm::vec3 skew;
-                    [[maybe_unused]] glm::vec4 perspective;
-                    glm::decompose(localTransform, transformComponent.scale, transformComponent.rotation, transformComponent.position, skew, perspective);
-                    m_selectedEntity->updateTransformHierarchy();
-                }
-                transformGizmoRendered = true;
+            auto selectedEntity = m_selectedEntities.size() == 1
+                ? std::optional{GE::Entity{&registry, *m_selectedEntities.begin()}}
+                : std::nullopt;
+            if (selectedEntity && selectedEntity->has<GE::TransformComponent>()) {
+                transformGizmoHovered = ui.selectionGizmo.renderSingle(viewMatrix, projectionMatrix, *selectedEntity, ui.gizmoSettings);
+                selectionGizmoRendered = true;
+            }
+            else if (m_selectedEntities.size() > 1) {
+                transformGizmoHovered = ui.selectionGizmo.render(viewMatrix, projectionMatrix, registry, m_selectedEntities, ui.gizmoSettings.tool);
+                selectionGizmoRendered = true;
             }
 
-            const ImVec2 viewManipulatePosition(
-                cursorPos.x + std::max(0.0f, contentRegionAvai.x - VIEW_MANIPULATE_SIZE - VIEW_MANIPULATE_PADDING),
-                cursorPos.y + VIEW_MANIPULATE_PADDING
-            );
+            const ImVec2 viewManipulatePosition(cursorPos.x + cubeLeft, cursorPos.y + cubeTop);
             const ImVec2 viewManipulateSize(VIEW_MANIPULATE_SIZE, VIEW_MANIPULATE_SIZE);
             ImGuizmo::ViewManipulate(
                 glm::value_ptr(viewMatrix),
                 VIEW_MANIPULATE_ORBIT_DISTANCE,
                 viewManipulatePosition,
                 viewManipulateSize,
-                IM_COL32(16, 16, 16, 96)
+                ImGui::ColorConvertFloat4ToU32(Theme::orientationBackground)
             );
             if (ImGuizmo::IsUsingViewManipulate()) {
                 m_editorCamera.setViewMatrix(viewMatrix);
             }
         }
 
-        if (viewportMousePosition && viewportImageClicked && m_game.has_value() == false
-            && (transformGizmoRendered == false || ImGuizmo::IsOver() == false)
+        if (viewportMousePosition && viewportImageClicked && m_game.has_value() == false && !toolbarHovered && !playback.hovered && !sceneDropped && !selectAll
+            && !transformGizmoHovered
             && ImGuizmo::IsUsingAny() == false
             && ImGuizmo::IsUsingViewManipulate() == false
             && ImGuizmo::IsViewManipulateHovered() == false)
         {
-            m_viewportReadbackRequest = viewportMousePosition;
+            m_viewportReadbackRequest = ViewportReadbackRequest{*viewportMousePosition, toggleSelectionModifier()};
         }
     }
     ImGui::End();
+    if (!selectionGizmoRendered)
+        ui.selectionGizmo.cancel();
 
     if (ImGui::Begin("Scene graph"))
     {
-        renderSceneGraph(m_editorRootScene, m_selectedEntity, assetManager());
+        if (selectAllShortcut())
+            selectAllEntities();
+        if (auto scene = renderSceneGraph(m_editorRootScene, m_selectedEntities, assetManager(), ui.sceneGraph))
+            m_scenes.push_back(std::move(*scene));
     }
     ImGui::End();
 
     if (ImGui::Begin("Scenes"))
     {
-        ZoneScopedN("ImGuiWindow(\"Scenes\")");
+        ZoneScopedN("ImGuiWindow(Scenes)");
+        if (m_scenes.empty())
+            ImGui::TextDisabled("No reusable scenes");
         ImGui::BeginDisabled(m_game.has_value());
-        tileGrid(m_scenes, std::function([&](const GE::Scene& scene){
-            const auto sceneIndex = static_cast<std::size_t>(&scene - m_scenes.data());
-            const auto label = std::format("##scene{}", sceneIndex);
-            ImGui::BeginGroup();
-            {
-                ImGui::Button(label.c_str(), ImVec2(TILE_SIZE, TILE_SIZE));
-                if (ImGui::BeginPopupContextItem()) {
-                    if (ImGui::MenuItem("Use as root"))
-                        setRootScene(scene.snapshot());
-                    ImGui::EndPopup();
+        std::optional<int> sceneToDelete;
+        bool openRename = false;
+        browserGrid(static_cast<int>(m_scenes.size()), [&](int index) {
+            const auto sceneIndex = static_cast<std::size_t>(index);
+            const auto& scene = m_scenes.at(sceneIndex);
+            ImGui::PushID(index);
+            browserTile(Icons::scene);
+            if (ImGui::BeginPopupContextItem("scene_actions")) {
+                if (ImGui::MenuItem("Use as root"))
+                    setRootScene(scene.snapshot());
+                if (ImGui::MenuItem("Rename")) {
+                    ui.sceneToRename = sceneIndex;
+                    ui.sceneNameBuffer.assign(scene.name().begin(), scene.name().end());
+                    ui.sceneNameBuffer.push_back('\0');
+                    openRename = true;
                 }
-                if (ImGui::BeginDragDropSource())
-                {
-                    ImGui::SetDragDropPayload("scene_dnd", &sceneIndex, sizeof(sceneIndex));
-                    ImGui::TextUnformatted(scene.name().c_str());
-                    ImGui::EndDragDropSource();
-                }
-                ImVec2 textMin = ImGui::GetCursorScreenPos();
-                ImVec2 textSize = {TILE_SIZE, ImGui::GetTextLineHeightWithSpacing()};
-                ImVec4 clipRect(textMin.x, textMin.y, textMin.x + textSize.x, textMin.y + textSize.y);
-                ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), textMin, ImGui::GetColorU32(ImGuiCol_Text), scene.name().c_str(), nullptr, 0.0f, &clipRect);
-                ImGui::Dummy(textSize);
+                if (ImGui::MenuItem("Delete", nullptr, false, ImGui::GetDragDropPayload() == nullptr))
+                    sceneToDelete = index;
+                ImGui::EndPopup();
             }
-            ImGui::EndGroup();
-        }));
+            else if (ImGui::BeginDragDropSource()) {
+                ImGui::SetDragDropPayload("scene_dnd", &sceneIndex, sizeof(sceneIndex));
+                ImGui::TextUnformatted(scene.name().c_str());
+                ImGui::EndDragDropSource();
+            }
+            else {
+                ImGui::SetItemTooltip("%s", scene.name().c_str());
+            }
+            browserTileLabel(scene.name());
+            ImGui::PopID();
+        });
+        if (sceneToDelete)
+            m_scenes.erase(m_scenes.begin() + *sceneToDelete);
         ImGui::EndDisabled();
+        if (openRename)
+            ImGui::OpenPopup("Rename scene");
     }
+    if (ImGui::BeginPopupModal("Rename scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (ui.sceneToRename) {
+            if (ImGui::IsWindowAppearing())
+                ImGui::SetKeyboardFocusHere();
+            auto& name = ui.sceneNameBuffer;
+            const bool confirmed = ImGui::InputText("Name", name.data(), name.size(),
+                ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackResize,
+                resizeTextInputBuffer, &name);
+            const bool validName = std::ranges::any_of(std::string_view(name.data()), [](unsigned char c) { return !std::isspace(c); });
+            ImGui::BeginDisabled(!validName);
+            const bool rename = ImGui::Button("Rename");
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            const bool cancel = ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
+            if (validName && (rename || confirmed)) {
+                m_scenes[*ui.sceneToRename].setName(name.data());
+                ui.sceneToRename.reset();
+            }
+            if (cancel)
+                ui.sceneToRename.reset();
+        }
+        if (!ui.sceneToRename)
+            ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+    const ImGuiID scenesDock = ImGui::GetWindowDockID();
     ImGui::End();
 
-    if (assetManagerWindowOpen)
+    if (scenesDock != 0)
+        ImGui::SetNextWindowDockID(scenesDock, ImGuiCond_FirstUseEver);
+    else
+        ImGui::SetNextWindowSize(ImVec2(360.0f, 240.0f), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Assets"))
+        renderAssetBrowser(assetRegistry(), ui.assetBrowser);
+    ImGui::End();
+
+    if (ui.assetManagerWindowOpen)
     {
         ImGuiViewport* viewport = ImGui::GetMainViewport();
         ImGui::SetNextWindowSize(ImVec2(viewport->Size.x * 0.65f, viewport->Size.y * 0.45f), ImGuiCond_FirstUseEver);
 
-        if (ImGui::Begin("Asset manager", &assetManagerWindowOpen))
+        if (ImGui::Begin("Asset manager", &ui.assetManagerWindowOpen))
             renderAssetManagerDebugWindow(assetRegistry(), assetManager());
         ImGui::End();
     }
@@ -299,48 +362,19 @@ void Editor::renderImgui()
     if (ImGui::Begin("Entity inspector"))
     {
         ZoneScopedN("EntityInspectorWindow");
-        ImGui::PushItemWidth(-80);
-        if (!m_selectedEntity)
+        if (m_selectedEntities.empty())
             ImGui::TextUnformatted("No entity selected");
+        else if (m_selectedEntities.size() > 1)
+            ImGui::Text("%zu entities selected", m_selectedEntities.size());
         else
         {
-            GE::forEachType<EditableEntityComponents>([&]<typename ComponentT>
-            {
-                if (m_selectedEntity->has<ComponentT>() && collapsingHeaderWithActionButton(EditableEntityComponentTraits<ComponentT>::label, "Remove", EditableEntityComponentTraits<ComponentT>::label, [&]{
-                    m_selectedEntity->remove<ComponentT>();
-                }))
-                {
-                    componentEditWidget<ComponentT>(*m_selectedEntity, assetRegistry(), assetManager(), m_scriptLibrary.has_value() ? &m_scriptLibrary.value() : nullptr);
-                }
-            });
-
-            ImGui::Separator();
-
-            if (ImGui::Button("Add component", ImVec2(-FLT_MIN, 0.0f)))
-                ImGui::OpenPopup("add_component_popup");
-
-            if (ImGui::BeginPopup("add_component_popup"))
-            {
-                GE::forEachType<EditableEntityComponents>([&]<typename ComponentT>() {
-                    if (m_selectedEntity->has<ComponentT>() == false && ImGui::Selectable(EditableEntityComponentTraits<ComponentT>::label))
-                    {
-                        m_selectedEntity->emplace<ComponentT>();
-                        if constexpr (std::same_as<ComponentT, GE::MeshComponent>) {
-                            auto& mesh = m_selectedEntity->get<GE::MeshComponent>().mesh;
-                            mesh = GE::AssetHandle<GE::Mesh>(mesh.id(), assetManager());
-                        }
-                    }
-                });
-
-                ImGui::EndPopup();
-            }
-
+            renderComponentInspector(m_editorRootScene, GE::Entity{&registry, *m_selectedEntities.begin()}, assetRegistry(), assetManager(),
+                m_scriptLibrary.has_value() ? &m_scriptLibrary.value() : nullptr, ui.componentInspector);
         }
-        ImGui::PopItemWidth();
     }
     ImGui::End();
 
-    if (projectPropertiesOpen)
+    if (ui.projectPropertiesOpen)
     {
         ImGuiViewport* viewport = ImGui::GetMainViewport();
         const ImVec2 windowSize(viewport->Size.x * 0.42f, viewport->Size.y * 0.70f);
@@ -351,7 +385,8 @@ void Editor::renderImgui()
         );
         ImGui::SetNextWindowSize(windowSize, ImGuiCond_Appearing);
 
-        if (ImGui::Begin("Project properties", &projectPropertiesOpen, ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse))
+        if (ImGui::Begin("Project properties", &ui.projectPropertiesOpen, ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse)
+            && ui.projectPropertiesOpen)
         {
             EditableProjectProperties properties{
                 .projectName = m_projectName,
@@ -359,7 +394,7 @@ void Editor::renderImgui()
                 .scriptLibPath = m_scriptLibPath,
                 .inputs = m_gameInputs
             };
-            projectPropertiesOpen = renderPropertiesWindow(properties);
+            ui.projectPropertiesOpen = renderPropertiesWindow(properties);
         }
         ImGui::End();
     }

@@ -73,16 +73,16 @@ assets:
     name: chess_set_pieces_white
     kind: material
     baseColor:
-      x: 1.0
-      y: 1.0
-      z: 1.0
-      w: 1.0
-    metallic: 0.0
-    roughness: 1.0
+      x: 1
+      y: 1
+      z: 1
+      w: 1
+    metallic: 0
+    roughness: 1
     emissiveColor:
-      x: 0.0
-      y: 0.0
-      z: 0.0
+      x: 0
+      y: 0
+      z: 0
     baseColorTexture: ed54f8de-e128-4ffb-aecc-5cbcab009224
     metallicRoughnessTexture: df9f0c03-7b09-4b25-895b-99822b37c72c
     normalTexture: 11e96b74-60a7-4092-a34d-edc8e9dd9c89
@@ -333,16 +333,16 @@ assets:
     name: chess_set_board
     kind: material
     baseColor:
-      x: 1.0
-      y: 1.0
-      z: 1.0
-      w: 1.0
-    metallic: 0.0
-    roughness: 1.0
+      x: 1
+      y: 1
+      z: 1
+      w: 1
+    metallic: 0
+    roughness: 1
     emissiveColor:
-      x: 0.0
-      y: 0.0
-      z: 0.0
+      x: 0
+      y: 0
+      z: 0
     baseColorTexture: d119e2e4-0d53-4d7b-9917-c7251580e8c4
     metallicRoughnessTexture: a535cd21-e2bf-4952-baa8-095c30e06b36
     normalTexture: f43d8cc6-61c7-449a-a7b7-f04c07cc4af9
@@ -364,20 +364,1073 @@ assets:
     name: chess_set_pieces_black
     kind: material
     baseColor:
-      x: 1.0
-      y: 1.0
-      z: 1.0
-      w: 1.0
-    metallic: 0.0
-    roughness: 1.0
+      x: 1
+      y: 1
+      z: 1
+      w: 1
+    metallic: 0
+    roughness: 1
     emissiveColor:
-      x: 0.0
-      y: 0.0
-      z: 0.0
+      x: 0
+      y: 0
+      z: 0
     baseColorTexture: 7e1462ed-9a58-4afc-a2ce-c2cd22e68eb6
     metallicRoughnessTexture: 4e26e78e-ef64-44ce-bd5a-a9f4d29d0810
     normalTexture: cc883ab6-89a1-40f1-b168-2a920daaa9e5
     emissiveTexture: e3ac412d-581c-41c7-a49d-1b1a3633af95
+root_scene:
+  name: default_scene
+  activeCamera: 5a02bd6d-1043-4bc2-a81a-ddd24e0a661d
+  entities:
+    - id: 2352897a-f96f-4788-a29d-44cac4e7d6a7
+      components:
+        - type: NameComponent
+          name: piece_rook_white_01
+        - type: ParentComponent
+          parent: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
+          nextChild: d5b7da6a-c1a6-4d8b-a3c0-ba5dcee3e97e
+        - type: TransformComponent
+          position:
+            x: 0.20260829
+            y: 0.017392656
+            z: -0.20260829
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 5a0526fd-2650-421c-9b19-7152379471f7
+    - id: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
+      components:
+        - type: NameComponent
+          name: rook
+        - type: ParentComponent
+          parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
+          nextChild: ~
+        - type: ChildrenComponent
+          firstChild: 1467a1a9-691e-4047-ad7c-2679f5f4356b
+        - type: TransformComponent
+          position:
+            x: 0
+            y: 0
+            z: 0
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+    - id: 7c5a2294-7727-4390-b59e-8a8972598d38
+      components:
+        - type: NameComponent
+          name: player_mesh
+        - type: ParentComponent
+          parent: 9fd80650-4799-4c7e-8036-af9f8bdf6c29
+          nextChild: 5a02bd6d-1043-4bc2-a81a-ddd24e0a661d
+        - type: TransformComponent
+          position:
+            x: 0
+            y: 0
+            z: 0
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 0.1
+            y: 0.5
+            z: 0.1
+        - type: MeshComponent
+          asset: c75a3228-1eb4-48e9-a3c3-68fd2dd19d6f
+    - id: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+      components:
+        - type: NameComponent
+          name: pawn
+        - type: ParentComponent
+          parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
+          nextChild: 95d701cb-cf24-4e50-bedd-87ec9f7f810d
+        - type: ChildrenComponent
+          firstChild: b3ada9ca-585f-4d0e-a40c-fba86b8e1d17
+        - type: TransformComponent
+          position:
+            x: 0
+            y: 0
+            z: 0
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+    - id: 95d701cb-cf24-4e50-bedd-87ec9f7f810d
+      components:
+        - type: NameComponent
+          name: queen
+        - type: ParentComponent
+          parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
+          nextChild: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
+        - type: ChildrenComponent
+          firstChild: 955cc1f2-4fb8-48d7-b13a-f4dbdce90e8a
+        - type: TransformComponent
+          position:
+            x: 0
+            y: 0
+            z: 0
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+    - id: 73a8a976-5982-4685-a94c-397fe7558842
+      components:
+        - type: NameComponent
+          name: piece_pawn_white_02
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: 94ab293d-8d89-4d69-89cb-cb3b5470b293
+        - type: TransformComponent
+          position:
+            x: 0.1447202
+            y: 0.017392656
+            z: -0.1447202
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 7914bd2e-ee29-46a9-be79-28fddf474983
+    - id: 3941cb4f-2404-46de-a1da-853833f8ccaf
+      components:
+        - type: NameComponent
+          name: piece_pawn_white_07
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: e2e01c65-6ec2-4827-a8f4-a07735a8ed6c
+        - type: TransformComponent
+          position:
+            x: -0.1447202
+            y: 0.017392656
+            z: -0.1447202
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 43c6a047-2188-48d9-8afe-22ebc9a7c7b6
+    - id: 79c94cc8-20fc-48ec-a363-df04f2296ae2
+      components:
+        - type: NameComponent
+          name: piece_rook_black_02
+        - type: ParentComponent
+          parent: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
+          nextChild: 2352897a-f96f-4788-a29d-44cac4e7d6a7
+        - type: TransformComponent
+          position:
+            x: 0.20260829
+            y: 0.017392656
+            z: 0.20189995
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 3238bbbc-22c5-49e0-920f-a3b6ddd006d4
+    - id: e4a3d12b-0681-42ba-85bc-4c97911fb6e9
+      components:
+        - type: NameComponent
+          name: piece_pawn_white_01
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: 73a8a976-5982-4685-a94c-397fe7558842
+        - type: TransformComponent
+          position:
+            x: 0.20260829
+            y: 0.017392656
+            z: -0.1447202
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 83e02db1-0e0d-4d62-a655-0fa24ff2b33e
+    - id: d5b7da6a-c1a6-4d8b-a3c0-ba5dcee3e97e
+      components:
+        - type: NameComponent
+          name: piece_rook_white_02
+        - type: ParentComponent
+          parent: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
+          nextChild: ~
+        - type: TransformComponent
+          position:
+            x: -0.20260829
+            y: 0.017392656
+            z: -0.20260829
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 03b39d3d-3a86-463c-86d5-9282560cddcc
+    - id: a13ae0cc-ac5e-4630-ba8c-cb9521d27c9d
+      components:
+        - type: NameComponent
+          name: piece_pawn_white_05
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: 6b86802e-d2ac-4e63-8f9f-9dfc23fe7e1d
+        - type: TransformComponent
+          position:
+            x: -0.02894404
+            y: 0.017392656
+            z: -0.1447202
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 8436ba9b-305f-425c-8d74-7f13bea4952d
+    - id: e2e01c65-6ec2-4827-a8f4-a07735a8ed6c
+      components:
+        - type: NameComponent
+          name: piece_pawn_white_08
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: ~
+        - type: TransformComponent
+          position:
+            x: -0.20260829
+            y: 0.017392656
+            z: -0.1447202
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 78f43ebd-eaff-40ce-8d8c-2bee0893ef06
+    - id: 955cc1f2-4fb8-48d7-b13a-f4dbdce90e8a
+      components:
+        - type: NameComponent
+          name: piece_queen_black
+        - type: ParentComponent
+          parent: 95d701cb-cf24-4e50-bedd-87ec9f7f810d
+          nextChild: 2f87f15a-2e71-4b90-b907-9f4e996c3dca
+        - type: TransformComponent
+          position:
+            x: -0.02894404
+            y: 0.017392656
+            z: 0.20189995
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 0ba2f813-d181-46cc-9238-a6ae623bbd75
+    - id: 9dd0c9af-09b7-4399-9bea-6baeaa5f8604
+      components:
+        - type: NameComponent
+          name: piece_pawn_black_04
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: 27c2c445-238e-4ee0-924c-ff1db79db387
+        - type: TransformComponent
+          position:
+            x: -0.02894404
+            y: 0.017392656
+            z: 0.14401186
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: b625f5d5-be54-40ac-85e5-57c4b06607cb
+    - id: e3b07611-2932-4b58-8ef0-52fd3d3b31e1
+      components:
+        - type: NameComponent
+          name: piece_pawn_black_03
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: 9dd0c9af-09b7-4399-9bea-6baeaa5f8604
+        - type: TransformComponent
+          position:
+            x: -0.08683212
+            y: 0.017392656
+            z: 0.14401186
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 5d813663-2e20-42e3-a90f-dba0a3505bfb
+    - id: 27c2c445-238e-4ee0-924c-ff1db79db387
+      components:
+        - type: NameComponent
+          name: piece_pawn_black_05
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: c716d299-8d60-4c92-baed-2afe5f25470e
+        - type: TransformComponent
+          position:
+            x: 0.02894404
+            y: 0.017392656
+            z: 0.14401186
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: e7154e01-e1dc-4bd7-8e2a-c7d85365f690
+    - id: c7eb757d-7af7-45bb-9e26-3df8e6a1465a
+      components:
+        - type: NameComponent
+          name: piece_knight_white_02
+        - type: ParentComponent
+          parent: 22b6b65b-da0e-4840-977a-603ff2c9c3de
+          nextChild: ~
+        - type: TransformComponent
+          position:
+            x: -0.1447202
+            y: 0.017392656
+            z: -0.20260829
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 7fe0109b-a8f8-4ffa-a94d-1095cfb48235
+    - id: 9a055cfc-defc-4ba4-9d62-8e6ce988cb0c
+      components:
+        - type: NameComponent
+          name: piece_knight_black_01
+        - type: ParentComponent
+          parent: 22b6b65b-da0e-4840-977a-603ff2c9c3de
+          nextChild: 5a84f0c1-ea77-47ac-8538-7b1d96909796
+        - type: TransformComponent
+          position:
+            x: -0.1447202
+            y: 0.017392656
+            z: 0.20189995
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 15de614a-23a5-452f-b4b2-9640784dff39
+    - id: c716d299-8d60-4c92-baed-2afe5f25470e
+      components:
+        - type: NameComponent
+          name: piece_pawn_black_06
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: b8173b38-dc80-428f-9c93-a3dc8d49cc35
+        - type: TransformComponent
+          position:
+            x: 0.08683212
+            y: 0.017392656
+            z: 0.14401186
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: af78d4b9-9f42-4035-9ccb-a34aaa7faac8
+    - id: 830a5225-be6c-481a-bfa7-61d85b052551
+      components:
+        - type: NameComponent
+          name: king
+        - type: ParentComponent
+          parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
+          nextChild: 22b6b65b-da0e-4840-977a-603ff2c9c3de
+        - type: ChildrenComponent
+          firstChild: 708c3ab8-5e80-4538-a45f-e827c42d8377
+        - type: TransformComponent
+          position:
+            x: 0
+            y: 0
+            z: 0
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+    - id: d6149821-81e3-4335-a248-ce7cd8705611
+      components:
+        - type: NameComponent
+          name: piece_bishop_white_02
+        - type: ParentComponent
+          parent: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
+          nextChild: ~
+        - type: TransformComponent
+          position:
+            x: -0.08683212
+            y: 0.017392656
+            z: -0.20260829
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: b56f0779-4cfa-43d1-9c44-b92f8eb13c81
+    - id: 0f5540e7-1803-4868-b43d-63d5d50eb40d
+      components:
+        - type: NameComponent
+          name: piece_bishop_white_01
+        - type: ParentComponent
+          parent: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
+          nextChild: d6149821-81e3-4335-a248-ce7cd8705611
+        - type: TransformComponent
+          position:
+            x: 0.08683212
+            y: 0.017392656
+            z: -0.20260829
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: f12d0968-2d65-45f0-8364-fbf6d56afd42
+    - id: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
+      components:
+        - type: NameComponent
+          name: bishop
+        - type: ParentComponent
+          parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
+          nextChild: 830a5225-be6c-481a-bfa7-61d85b052551
+        - type: ChildrenComponent
+          firstChild: e16350cd-abed-4e2a-9ab6-907514c19265
+        - type: TransformComponent
+          position:
+            x: 0
+            y: 0
+            z: 0
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+    - id: 9974d23a-332c-43cc-8437-14de317b7ead
+      components:
+        - type: NameComponent
+          name: piece_bishop_black_02
+        - type: ParentComponent
+          parent: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
+          nextChild: 0f5540e7-1803-4868-b43d-63d5d50eb40d
+        - type: TransformComponent
+          position:
+            x: 0.08683212
+            y: 0.017392656
+            z: 0.20189995
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: d6e7e4c1-a7d2-4337-ae5d-45a256433c6b
+    - id: 8c716c0a-22ec-43aa-aa15-2b76640a12ff
+      components:
+        - type: NameComponent
+          name: piece_pawn_white_04
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: a13ae0cc-ac5e-4630-ba8c-cb9521d27c9d
+        - type: TransformComponent
+          position:
+            x: 0.02894404
+            y: 0.017392656
+            z: -0.1447202
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 9d99e73f-831e-451e-a948-303dbe7c30bb
+    - id: b3ada9ca-585f-4d0e-a40c-fba86b8e1d17
+      components:
+        - type: NameComponent
+          name: piece_pawn_black_01
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: d6aaceb6-a89a-4118-9836-f5abf79406b6
+        - type: TransformComponent
+          position:
+            x: -0.20260829
+            y: 0.017392656
+            z: 0.14401186
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 92bfd92a-ab98-44c8-a8fb-776c07445761
+    - id: 1467a1a9-691e-4047-ad7c-2679f5f4356b
+      components:
+        - type: NameComponent
+          name: piece_rook_black_01
+        - type: ParentComponent
+          parent: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
+          nextChild: 79c94cc8-20fc-48ec-a363-df04f2296ae2
+        - type: TransformComponent
+          position:
+            x: -0.20260829
+            y: 0.017392656
+            z: 0.20189995
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 354a040a-6c5f-4030-bbc7-1d1cd6433b01
+    - id: c760c64e-4908-447f-a528-acbed57cb146
+      components:
+        - type: NameComponent
+          name: piece_pawn_black_08
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: e4a3d12b-0681-42ba-85bc-4c97911fb6e9
+        - type: TransformComponent
+          position:
+            x: 0.20260829
+            y: 0.017392656
+            z: 0.14401186
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: da927bcf-b7d6-4ec9-9ab0-2b7f2ffc8f44
+    - id: 6b86802e-d2ac-4e63-8f9f-9dfc23fe7e1d
+      components:
+        - type: NameComponent
+          name: piece_pawn_white_06
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: 3941cb4f-2404-46de-a1da-853833f8ccaf
+        - type: TransformComponent
+          position:
+            x: -0.08683212
+            y: 0.017392656
+            z: -0.1447202
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 6ff9b0d6-c0d5-444a-8d30-12e731f79c55
+    - id: 8856b94f-2073-4add-85ed-74e7cd812951
+      components:
+        - type: NameComponent
+          name: piece_king_white
+        - type: ParentComponent
+          parent: 830a5225-be6c-481a-bfa7-61d85b052551
+          nextChild: ~
+        - type: TransformComponent
+          position:
+            x: 0.02894404
+            y: 0.017392656
+            z: -0.20260829
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: ef1ff94a-e94a-4379-86cd-a9a4949c15e4
+    - id: a1dadba6-b74a-4e1f-81b5-c683881e1502
+      components:
+        - type: NameComponent
+          name: pieces
+        - type: ParentComponent
+          parent: 323c8e88-8d8e-496c-acdf-f050f4013db7
+          nextChild: ~
+        - type: ChildrenComponent
+          firstChild: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
+        - type: TransformComponent
+          position:
+            x: 0
+            y: 0
+            z: 0
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+    - id: e4d46889-bc75-45a7-9434-0ccd58ff9bfa
+      components:
+        - type: NameComponent
+          name: light
+        - type: TransformComponent
+          position:
+            x: 4.995809
+            y: 1.6853842
+            z: 3.6796772
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1.0000001
+            y: 1
+            z: 0.9999999
+        - type: LightComponent
+          lightType: directional
+          color:
+            x: 1
+            y: 0.8784314
+            z: 0.6745098
+          intentsity: 10
+          attenuation: 0
+    - id: 94ab293d-8d89-4d69-89cb-cb3b5470b293
+      components:
+        - type: NameComponent
+          name: piece_pawn_white_03
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: 8c716c0a-22ec-43aa-aa15-2b76640a12ff
+        - type: TransformComponent
+          position:
+            x: 0.08683212
+            y: 0.017392656
+            z: -0.1447202
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: dfeaf78d-740d-4ce2-8bb7-c90ba9a6d48f
+    - id: 2ec4fbab-8148-42df-839a-6eda254d8c30
+      components:
+        - type: NameComponent
+          name: piece_knight_white_01
+        - type: ParentComponent
+          parent: 22b6b65b-da0e-4840-977a-603ff2c9c3de
+          nextChild: c7eb757d-7af7-45bb-9e26-3df8e6a1465a
+        - type: TransformComponent
+          position:
+            x: 0.1447202
+            y: 0.017392656
+            z: -0.20260829
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: a0cc30a3-15c0-42b9-a436-eb86d8dbb718
+    - id: 8ca999cd-230d-408b-a428-b53591c984ad
+      components:
+        - type: NameComponent
+          name: board
+        - type: ParentComponent
+          parent: 323c8e88-8d8e-496c-acdf-f050f4013db7
+          nextChild: a1dadba6-b74a-4e1f-81b5-c683881e1502
+        - type: TransformComponent
+          position:
+            x: 0
+            y: 0
+            z: 0
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 24a73a9f-dc88-422c-8d79-411c886a2ec2
+    - id: d6aaceb6-a89a-4118-9836-f5abf79406b6
+      components:
+        - type: NameComponent
+          name: piece_pawn_black_02
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: e3b07611-2932-4b58-8ef0-52fd3d3b31e1
+        - type: TransformComponent
+          position:
+            x: -0.1447202
+            y: 0.017392656
+            z: 0.14401186
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 0bdca8a1-c771-4dd4-a140-aa2967f95dba
+    - id: 22b6b65b-da0e-4840-977a-603ff2c9c3de
+      components:
+        - type: NameComponent
+          name: knight
+        - type: ParentComponent
+          parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
+          nextChild: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+        - type: ChildrenComponent
+          firstChild: 9a055cfc-defc-4ba4-9d62-8e6ce988cb0c
+        - type: TransformComponent
+          position:
+            x: 0
+            y: 0
+            z: 0
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+    - id: 708c3ab8-5e80-4538-a45f-e827c42d8377
+      components:
+        - type: NameComponent
+          name: piece_king_black
+        - type: ParentComponent
+          parent: 830a5225-be6c-481a-bfa7-61d85b052551
+          nextChild: 8856b94f-2073-4add-85ed-74e7cd812951
+        - type: TransformComponent
+          position:
+            x: 0.028944021
+            y: 0.017392585
+            z: 0.20260814
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 183ddbf1-40bf-43db-abae-f2c24352ed53
+    - id: 9fd80650-4799-4c7e-8036-af9f8bdf6c29
+      components:
+        - type: NameComponent
+          name: player
+        - type: ChildrenComponent
+          firstChild: 7c5a2294-7727-4390-b59e-8a8972598d38
+        - type: TransformComponent
+          position:
+            x: -3
+            y: 0.67
+            z: 0
+          rotation:
+            x: 0
+            y: -0.7068252
+            z: 0
+            w: 0.7073883
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: ScriptComponent
+          name: PlayerController
+          parameters:
+            gravity:
+              type: float
+              data: 0.006
+            jump_speed:
+              type: float
+              data: 0.12
+            move_speed:
+              type: float
+              data: 0.05
+            rotate_speed:
+              type: float
+              data: 0.05
+    - id: 5a84f0c1-ea77-47ac-8538-7b1d96909796
+      components:
+        - type: NameComponent
+          name: piece_knight_black_02
+        - type: ParentComponent
+          parent: 22b6b65b-da0e-4840-977a-603ff2c9c3de
+          nextChild: 2ec4fbab-8148-42df-839a-6eda254d8c30
+        - type: TransformComponent
+          position:
+            x: 0.1447202
+            y: 0.017392656
+            z: 0.20189995
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: d3311bbd-22a7-4419-bd20-1ade329d9bb6
+    - id: b8173b38-dc80-428f-9c93-a3dc8d49cc35
+      components:
+        - type: NameComponent
+          name: piece_pawn_black_07
+        - type: ParentComponent
+          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          nextChild: c760c64e-4908-447f-a528-acbed57cb146
+        - type: TransformComponent
+          position:
+            x: 0.1447202
+            y: 0.017392656
+            z: 0.14401186
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: cb1b84cc-325f-4317-ac91-88e750b0b606
+    - id: 5a02bd6d-1043-4bc2-a81a-ddd24e0a661d
+      components:
+        - type: NameComponent
+          name: camera
+        - type: ParentComponent
+          parent: 9fd80650-4799-4c7e-8036-af9f8bdf6c29
+          nextChild: ~
+        - type: TransformComponent
+          position:
+            x: 0
+            y: 1.41
+            z: 1.19
+          rotation:
+            x: -0.31456658
+            y: 0
+            z: 0
+            w: 0.9492355
+          scale:
+            x: 0.01
+            y: 0.01
+            z: 0.1
+        - type: CameraComponent
+          fov: 1.0471976
+          zFar: 1000
+          zNear: 0.1
+    - id: 323c8e88-8d8e-496c-acdf-f050f4013db7
+      components:
+        - type: NameComponent
+          name: chess
+        - type: ChildrenComponent
+          firstChild: 8ca999cd-230d-408b-a428-b53591c984ad
+        - type: TransformComponent
+          position:
+            x: 0
+            y: 0
+            z: 0
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 10
+            y: 10
+            z: 10
+    - id: 2f87f15a-2e71-4b90-b907-9f4e996c3dca
+      components:
+        - type: NameComponent
+          name: piece_queen_white
+        - type: ParentComponent
+          parent: 95d701cb-cf24-4e50-bedd-87ec9f7f810d
+          nextChild: ~
+        - type: TransformComponent
+          position:
+            x: -0.02894404
+            y: 0.017392656
+            z: -0.20260829
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: 08d68098-d1d8-436a-ab14-a742a004b305
+    - id: e16350cd-abed-4e2a-9ab6-907514c19265
+      components:
+        - type: NameComponent
+          name: piece_bishop_black_01
+        - type: ParentComponent
+          parent: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
+          nextChild: 9974d23a-332c-43cc-8437-14de317b7ead
+        - type: TransformComponent
+          position:
+            x: -0.08683212
+            y: 0.017392656
+            z: 0.20189995
+          rotation:
+            x: 0
+            y: 0
+            z: 0
+            w: 1
+          scale:
+            x: 1
+            y: 1
+            z: 1
+        - type: MeshComponent
+          asset: b254db78-f829-4238-9c10-9fb2f5fce7e6
 inputs:
   - name: player_jump
     input:
@@ -410,948 +1463,6 @@ inputs:
         yScale: 1
         triggerValue: 0.5
 scenes:
-  - name: chess_set
-    entities:
-      - id: 42860c83-aeaf-4dbb-bc87-8938fbad030a
-        components:
-          - type: NameComponent
-            name: piece_rook_black_02
-          - type: ParentComponent
-            parent: 5823c8c1-f9b0-458c-8186-f52f88d703ff
-            nextChild: e8b0e53f-d37f-4dcc-bae1-20879b5f5e2b
-          - type: TransformComponent
-            position:
-              x: 0.20260829
-              y: 0.017392656
-              z: 0.20189995
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 3238bbbc-22c5-49e0-920f-a3b6ddd006d4
-      - id: 5823c8c1-f9b0-458c-8186-f52f88d703ff
-        components:
-          - type: NameComponent
-            name: rook
-          - type: ParentComponent
-            parent: 4dcba539-cb4b-43e8-abdc-14b0ac8f8db9
-            nextChild: ~
-          - type: ChildrenComponent
-            firstChild: c77de40a-3a9c-4f0b-8d1c-93a9fc4d513a
-          - type: TransformComponent
-            position:
-              x: 0
-              y: 0
-              z: 0
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-      - id: 313661a8-bbdd-437e-806b-be9dd16db7f8
-        components:
-          - type: NameComponent
-            name: piece_queen_black
-          - type: ParentComponent
-            parent: 8634e00d-3232-4c55-9237-ca815806a4bd
-            nextChild: 330ef9eb-7755-415a-b42c-977316f9d815
-          - type: TransformComponent
-            position:
-              x: -0.02894404
-              y: 0.017392656
-              z: 0.20189995
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 0ba2f813-d181-46cc-9238-a6ae623bbd75
-      - id: e7fbb337-fd51-48fb-8b85-bd683d0bc718
-        components:
-          - type: NameComponent
-            name: piece_pawn_white_06
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: ff0e1aec-0e3e-49dd-85a0-01a9c36e26ea
-          - type: TransformComponent
-            position:
-              x: -0.08683212
-              y: 0.017392656
-              z: -0.1447202
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 6ff9b0d6-c0d5-444a-8d30-12e731f79c55
-      - id: 721c9ce5-befd-4fbb-9f25-c172cc64a0ee
-        components:
-          - type: NameComponent
-            name: piece_pawn_white_04
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: df4bb6ce-dd64-4651-927f-94c0c122b8a7
-          - type: TransformComponent
-            position:
-              x: 0.02894404
-              y: 0.017392656
-              z: -0.1447202
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 9d99e73f-831e-451e-a948-303dbe7c30bb
-      - id: 8d20d63d-45ad-45e0-8546-2023da2b0b26
-        components:
-          - type: NameComponent
-            name: piece_pawn_white_03
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: 721c9ce5-befd-4fbb-9f25-c172cc64a0ee
-          - type: TransformComponent
-            position:
-              x: 0.08683212
-              y: 0.017392656
-              z: -0.1447202
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: dfeaf78d-740d-4ce2-8bb7-c90ba9a6d48f
-      - id: b139ad77-0153-4f6f-a5f6-ca3c90c37c32
-        components:
-          - type: NameComponent
-            name: piece_pawn_white_02
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: 8d20d63d-45ad-45e0-8546-2023da2b0b26
-          - type: TransformComponent
-            position:
-              x: 0.1447202
-              y: 0.017392656
-              z: -0.1447202
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 7914bd2e-ee29-46a9-be79-28fddf474983
-      - id: ff0e1aec-0e3e-49dd-85a0-01a9c36e26ea
-        components:
-          - type: NameComponent
-            name: piece_pawn_white_07
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: 17734b12-42fe-47a5-8d87-f757af39b191
-          - type: TransformComponent
-            position:
-              x: -0.1447202
-              y: 0.017392656
-              z: -0.1447202
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 43c6a047-2188-48d9-8afe-22ebc9a7c7b6
-      - id: df4bb6ce-dd64-4651-927f-94c0c122b8a7
-        components:
-          - type: NameComponent
-            name: piece_pawn_white_05
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: e7fbb337-fd51-48fb-8b85-bd683d0bc718
-          - type: TransformComponent
-            position:
-              x: -0.02894404
-              y: 0.017392656
-              z: -0.1447202
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 8436ba9b-305f-425c-8d74-7f13bea4952d
-      - id: 27bdd631-bcad-4e99-b12b-9b7a4f77b706
-        components:
-          - type: NameComponent
-            name: piece_pawn_white_01
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: b139ad77-0153-4f6f-a5f6-ca3c90c37c32
-          - type: TransformComponent
-            position:
-              x: 0.20260829
-              y: 0.017392656
-              z: -0.1447202
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 83e02db1-0e0d-4d62-a655-0fa24ff2b33e
-      - id: 6e77d497-540e-4d17-8d67-fcaf28150ad9
-        components:
-          - type: NameComponent
-            name: piece_pawn_black_06
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: 5982779a-43bb-4356-83c4-acde74ddb329
-          - type: TransformComponent
-            position:
-              x: 0.08683212
-              y: 0.017392656
-              z: 0.14401186
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: af78d4b9-9f42-4035-9ccb-a34aaa7faac8
-      - id: 4a6104d2-0b71-4518-9d2e-e937f8e5a3b8
-        components:
-          - type: NameComponent
-            name: piece_pawn_black_05
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: 6e77d497-540e-4d17-8d67-fcaf28150ad9
-          - type: TransformComponent
-            position:
-              x: 0.02894404
-              y: 0.017392656
-              z: 0.14401186
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: e7154e01-e1dc-4bd7-8e2a-c7d85365f690
-      - id: 1aad6a95-ba43-4986-9426-3b508b31e7ca
-        components:
-          - type: NameComponent
-            name: piece_pawn_black_04
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: 4a6104d2-0b71-4518-9d2e-e937f8e5a3b8
-          - type: TransformComponent
-            position:
-              x: -0.02894404
-              y: 0.017392656
-              z: 0.14401186
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: b625f5d5-be54-40ac-85e5-57c4b06607cb
-      - id: 8ce7c7b3-fd21-4776-91f6-5962521d0ce7
-        components:
-          - type: NameComponent
-            name: piece_king_black
-          - type: ParentComponent
-            parent: 929c4035-5a33-411f-825a-93aead96400e
-            nextChild: 442e2c94-1f4a-4215-8367-d259ac71cec3
-          - type: TransformComponent
-            position:
-              x: 0.028944021
-              y: 0.017392585
-              z: 0.20260814
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 183ddbf1-40bf-43db-abae-f2c24352ed53
-      - id: 929c4035-5a33-411f-825a-93aead96400e
-        components:
-          - type: NameComponent
-            name: king
-          - type: ParentComponent
-            parent: 4dcba539-cb4b-43e8-abdc-14b0ac8f8db9
-            nextChild: 6ecfb4f9-b309-41cd-8c98-67506a7bddac
-          - type: ChildrenComponent
-            firstChild: 8ce7c7b3-fd21-4776-91f6-5962521d0ce7
-          - type: TransformComponent
-            position:
-              x: 0
-              y: 0
-              z: 0
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-      - id: b47955d1-6c12-4902-ad43-b8b8dc6b3ab5
-        components:
-          - type: NameComponent
-            name: piece_pawn_black_03
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: 1aad6a95-ba43-4986-9426-3b508b31e7ca
-          - type: TransformComponent
-            position:
-              x: -0.08683212
-              y: 0.017392656
-              z: 0.14401186
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 5d813663-2e20-42e3-a90f-dba0a3505bfb
-      - id: eee3f82d-aa32-4ffd-bb42-835607c53928
-        components:
-          - type: NameComponent
-            name: piece_pawn_black_02
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: b47955d1-6c12-4902-ad43-b8b8dc6b3ab5
-          - type: TransformComponent
-            position:
-              x: -0.1447202
-              y: 0.017392656
-              z: 0.14401186
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 0bdca8a1-c771-4dd4-a140-aa2967f95dba
-      - id: c60e47ef-db0a-490a-89f6-f5228fae43d4
-        components:
-          - type: NameComponent
-            name: piece_pawn_black_08
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: 27bdd631-bcad-4e99-b12b-9b7a4f77b706
-          - type: TransformComponent
-            position:
-              x: 0.20260829
-              y: 0.017392656
-              z: 0.14401186
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: da927bcf-b7d6-4ec9-9ab0-2b7f2ffc8f44
-      - id: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-        components:
-          - type: NameComponent
-            name: pawn
-          - type: ParentComponent
-            parent: 4dcba539-cb4b-43e8-abdc-14b0ac8f8db9
-            nextChild: 8634e00d-3232-4c55-9237-ca815806a4bd
-          - type: ChildrenComponent
-            firstChild: 51c36265-d3ad-4f38-810d-94fa79a4c01c
-          - type: TransformComponent
-            position:
-              x: 0
-              y: 0
-              z: 0
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-      - id: c31288b3-64ea-4d57-ac29-af1f22c911fa
-        components:
-          - type: NameComponent
-            name: piece_rook_white_02
-          - type: ParentComponent
-            parent: 5823c8c1-f9b0-458c-8186-f52f88d703ff
-            nextChild: ~
-          - type: TransformComponent
-            position:
-              x: -0.20260829
-              y: 0.017392656
-              z: -0.20260829
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 03b39d3d-3a86-463c-86d5-9282560cddcc
-      - id: c43da87e-b70a-404f-a680-a5025f1a2d5a
-        components:
-          - type: NameComponent
-            name: piece_knight_white_02
-          - type: ParentComponent
-            parent: 6ecfb4f9-b309-41cd-8c98-67506a7bddac
-            nextChild: ~
-          - type: TransformComponent
-            position:
-              x: -0.1447202
-              y: 0.017392656
-              z: -0.20260829
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 7fe0109b-a8f8-4ffa-a94d-1095cfb48235
-      - id: 7045d946-3596-47eb-9349-4380142bffec
-        components:
-          - type: NameComponent
-            name: piece_knight_white_01
-          - type: ParentComponent
-            parent: 6ecfb4f9-b309-41cd-8c98-67506a7bddac
-            nextChild: c43da87e-b70a-404f-a680-a5025f1a2d5a
-          - type: TransformComponent
-            position:
-              x: 0.1447202
-              y: 0.017392656
-              z: -0.20260829
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: a0cc30a3-15c0-42b9-a436-eb86d8dbb718
-      - id: 442e2c94-1f4a-4215-8367-d259ac71cec3
-        components:
-          - type: NameComponent
-            name: piece_king_white
-          - type: ParentComponent
-            parent: 929c4035-5a33-411f-825a-93aead96400e
-            nextChild: ~
-          - type: TransformComponent
-            position:
-              x: 0.02894404
-              y: 0.017392656
-              z: -0.20260829
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: ef1ff94a-e94a-4379-86cd-a9a4949c15e4
-      - id: 2959dd72-6ba1-4df3-8748-c363ba72c1cd
-        components:
-          - type: NameComponent
-            name: bishop
-          - type: ParentComponent
-            parent: 4dcba539-cb4b-43e8-abdc-14b0ac8f8db9
-            nextChild: 929c4035-5a33-411f-825a-93aead96400e
-          - type: ChildrenComponent
-            firstChild: 45cd9f75-6b75-4dee-8376-f9a51abbd49d
-          - type: TransformComponent
-            position:
-              x: 0
-              y: 0
-              z: 0
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-      - id: 59463dad-557e-46e5-a286-e2aa4c97fc1d
-        components:
-          - type: NameComponent
-            name: piece_bishop_black_02
-          - type: ParentComponent
-            parent: 2959dd72-6ba1-4df3-8748-c363ba72c1cd
-            nextChild: b1e098fc-eb0f-462b-8d68-afef031e57de
-          - type: TransformComponent
-            position:
-              x: 0.08683212
-              y: 0.017392656
-              z: 0.20189995
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: d6e7e4c1-a7d2-4337-ae5d-45a256433c6b
-      - id: 5982779a-43bb-4356-83c4-acde74ddb329
-        components:
-          - type: NameComponent
-            name: piece_pawn_black_07
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: c60e47ef-db0a-490a-89f6-f5228fae43d4
-          - type: TransformComponent
-            position:
-              x: 0.1447202
-              y: 0.017392656
-              z: 0.14401186
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: cb1b84cc-325f-4317-ac91-88e750b0b606
-      - id: 90f5ba3d-c57a-404d-89e4-d535ba58b05b
-        components:
-          - type: NameComponent
-            name: piece_knight_black_02
-          - type: ParentComponent
-            parent: 6ecfb4f9-b309-41cd-8c98-67506a7bddac
-            nextChild: 7045d946-3596-47eb-9349-4380142bffec
-          - type: TransformComponent
-            position:
-              x: 0.1447202
-              y: 0.017392656
-              z: 0.20189995
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: d3311bbd-22a7-4419-bd20-1ade329d9bb6
-      - id: 381b0fa3-4c7e-462f-9fec-e21798954e0d
-        components:
-          - type: NameComponent
-            name: piece_bishop_white_02
-          - type: ParentComponent
-            parent: 2959dd72-6ba1-4df3-8748-c363ba72c1cd
-            nextChild: ~
-          - type: TransformComponent
-            position:
-              x: -0.08683212
-              y: 0.017392656
-              z: -0.20260829
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: b56f0779-4cfa-43d1-9c44-b92f8eb13c81
-      - id: 51c36265-d3ad-4f38-810d-94fa79a4c01c
-        components:
-          - type: NameComponent
-            name: piece_pawn_black_01
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: eee3f82d-aa32-4ffd-bb42-835607c53928
-          - type: TransformComponent
-            position:
-              x: -0.20260829
-              y: 0.017392656
-              z: 0.14401186
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 92bfd92a-ab98-44c8-a8fb-776c07445761
-      - id: 330ef9eb-7755-415a-b42c-977316f9d815
-        components:
-          - type: NameComponent
-            name: piece_queen_white
-          - type: ParentComponent
-            parent: 8634e00d-3232-4c55-9237-ca815806a4bd
-            nextChild: ~
-          - type: TransformComponent
-            position:
-              x: -0.02894404
-              y: 0.017392656
-              z: -0.20260829
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 08d68098-d1d8-436a-ab14-a742a004b305
-      - id: 8634e00d-3232-4c55-9237-ca815806a4bd
-        components:
-          - type: NameComponent
-            name: queen
-          - type: ParentComponent
-            parent: 4dcba539-cb4b-43e8-abdc-14b0ac8f8db9
-            nextChild: 5823c8c1-f9b0-458c-8186-f52f88d703ff
-          - type: ChildrenComponent
-            firstChild: 313661a8-bbdd-437e-806b-be9dd16db7f8
-          - type: TransformComponent
-            position:
-              x: 0
-              y: 0
-              z: 0
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-      - id: 45cd9f75-6b75-4dee-8376-f9a51abbd49d
-        components:
-          - type: NameComponent
-            name: piece_bishop_black_01
-          - type: ParentComponent
-            parent: 2959dd72-6ba1-4df3-8748-c363ba72c1cd
-            nextChild: 59463dad-557e-46e5-a286-e2aa4c97fc1d
-          - type: TransformComponent
-            position:
-              x: -0.08683212
-              y: 0.017392656
-              z: 0.20189995
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: b254db78-f829-4238-9c10-9fb2f5fce7e6
-      - id: b1e098fc-eb0f-462b-8d68-afef031e57de
-        components:
-          - type: NameComponent
-            name: piece_bishop_white_01
-          - type: ParentComponent
-            parent: 2959dd72-6ba1-4df3-8748-c363ba72c1cd
-            nextChild: 381b0fa3-4c7e-462f-9fec-e21798954e0d
-          - type: TransformComponent
-            position:
-              x: 0.08683212
-              y: 0.017392656
-              z: -0.20260829
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: f12d0968-2d65-45f0-8364-fbf6d56afd42
-      - id: 6ecfb4f9-b309-41cd-8c98-67506a7bddac
-        components:
-          - type: NameComponent
-            name: knight
-          - type: ParentComponent
-            parent: 4dcba539-cb4b-43e8-abdc-14b0ac8f8db9
-            nextChild: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-          - type: ChildrenComponent
-            firstChild: e34b7c1b-46f4-4e55-9c43-01daa6d70734
-          - type: TransformComponent
-            position:
-              x: 0
-              y: 0
-              z: 0
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-      - id: c77de40a-3a9c-4f0b-8d1c-93a9fc4d513a
-        components:
-          - type: NameComponent
-            name: piece_rook_black_01
-          - type: ParentComponent
-            parent: 5823c8c1-f9b0-458c-8186-f52f88d703ff
-            nextChild: 42860c83-aeaf-4dbb-bc87-8938fbad030a
-          - type: TransformComponent
-            position:
-              x: -0.20260829
-              y: 0.017392656
-              z: 0.20189995
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 354a040a-6c5f-4030-bbc7-1d1cd6433b01
-      - id: 782425d2-7821-4f46-ae81-a6ce20315715
-        components:
-          - type: NameComponent
-            name: board
-          - type: ParentComponent
-            parent: 03332586-ee14-4fae-a7e2-b6fe6f530d6e
-            nextChild: 4dcba539-cb4b-43e8-abdc-14b0ac8f8db9
-          - type: TransformComponent
-            position:
-              x: 0
-              y: 0
-              z: 0
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 24a73a9f-dc88-422c-8d79-411c886a2ec2
-      - id: 4dcba539-cb4b-43e8-abdc-14b0ac8f8db9
-        components:
-          - type: NameComponent
-            name: pieces
-          - type: ParentComponent
-            parent: 03332586-ee14-4fae-a7e2-b6fe6f530d6e
-            nextChild: ~
-          - type: ChildrenComponent
-            firstChild: 2959dd72-6ba1-4df3-8748-c363ba72c1cd
-          - type: TransformComponent
-            position:
-              x: 0
-              y: 0
-              z: 0
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-      - id: 17734b12-42fe-47a5-8d87-f757af39b191
-        components:
-          - type: NameComponent
-            name: piece_pawn_white_08
-          - type: ParentComponent
-            parent: b3200ee0-ce62-4957-8d7d-b7ac692044b2
-            nextChild: ~
-          - type: TransformComponent
-            position:
-              x: -0.20260829
-              y: 0.017392656
-              z: -0.1447202
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 78f43ebd-eaff-40ce-8d8c-2bee0893ef06
-      - id: 03332586-ee14-4fae-a7e2-b6fe6f530d6e
-        components:
-          - type: NameComponent
-            name: chess
-          - type: ChildrenComponent
-            firstChild: 782425d2-7821-4f46-ae81-a6ce20315715
-          - type: TransformComponent
-            position:
-              x: 0
-              y: 0
-              z: 0
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-      - id: e8b0e53f-d37f-4dcc-bae1-20879b5f5e2b
-        components:
-          - type: NameComponent
-            name: piece_rook_white_01
-          - type: ParentComponent
-            parent: 5823c8c1-f9b0-458c-8186-f52f88d703ff
-            nextChild: c31288b3-64ea-4d57-ac29-af1f22c911fa
-          - type: TransformComponent
-            position:
-              x: 0.20260829
-              y: 0.017392656
-              z: -0.20260829
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 5a0526fd-2650-421c-9b19-7152379471f7
-      - id: e34b7c1b-46f4-4e55-9c43-01daa6d70734
-        components:
-          - type: NameComponent
-            name: piece_knight_black_01
-          - type: ParentComponent
-            parent: 6ecfb4f9-b309-41cd-8c98-67506a7bddac
-            nextChild: 90f5ba3d-c57a-404d-89e4-d535ba58b05b
-          - type: TransformComponent
-            position:
-              x: -0.1447202
-              y: 0.017392656
-              z: 0.20189995
-            rotation:
-              x: 0
-              y: 0
-              z: 0
-              w: 1
-            scale:
-              x: 1
-              y: 1
-              z: 1
-          - type: MeshComponent
-            asset: 15de614a-23a5-452f-b4b2-9640784dff39
   - name: cube
     entities:
       - id: 45743b75-10f7-4b6c-b851-1e29113ea1f6
@@ -1396,1073 +1507,1074 @@ scenes:
               z: 1
           - type: MeshComponent
             asset: 18aab512-6eeb-41d5-902e-b99571d8b89b
-root_scene:
-  name: default_scene
-  activeCamera: 5a02bd6d-1043-4bc2-a81a-ddd24e0a661d
-  entities:
-    - id: 323c8e88-8d8e-496c-acdf-f050f4013db7
-      components:
-        - type: NameComponent
-          name: chess
-        - type: ChildrenComponent
-          firstChild: 8ca999cd-230d-408b-a428-b53591c984ad
-        - type: TransformComponent
-          position:
-            x: 0
-            y: 0
-            z: 0
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 10
-            y: 10
-            z: 10
-    - id: 5a02bd6d-1043-4bc2-a81a-ddd24e0a661d
-      components:
-        - type: NameComponent
-          name: camera
-        - type: ParentComponent
-          parent: 9fd80650-4799-4c7e-8036-af9f8bdf6c29
-          nextChild: ~
-        - type: TransformComponent
-          position:
-            x: 0
-            y: 1.41
-            z: 1.19
-          rotation:
-            x: -0.31456658
-            y: 0
-            z: 0
-            w: 0.9492355
-          scale:
-            x: 0.01
-            y: 0.01
-            z: 0.1
-        - type: CameraComponent
-          fov: 1.0471976
-          zFar: 1000
-          zNear: 0.1
-        - type: MeshComponent
-          asset: c75a3228-1eb4-48e9-a3c3-68fd2dd19d6f
-    - id: e4d46889-bc75-45a7-9434-0ccd58ff9bfa
-      components:
-        - type: NameComponent
-          name: light
-        - type: TransformComponent
-          position:
-            x: 0
-            y: 5
-            z: 0
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: LightComponent
-          lightType: point
-          color:
-            x: 1
-            y: 1
-            z: 1
-          intentsity: 1
-          attenuation: 0
-    - id: 7c5a2294-7727-4390-b59e-8a8972598d38
-      components:
-        - type: NameComponent
-          name: player_mesh
-        - type: ParentComponent
-          parent: 9fd80650-4799-4c7e-8036-af9f8bdf6c29
-          nextChild: 5a02bd6d-1043-4bc2-a81a-ddd24e0a661d
-        - type: TransformComponent
-          position:
-            x: 0
-            y: 0
-            z: 0
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 0.1
-            y: 0.5
-            z: 0.1
-        - type: MeshComponent
-          asset: c75a3228-1eb4-48e9-a3c3-68fd2dd19d6f
-    - id: 9fd80650-4799-4c7e-8036-af9f8bdf6c29
-      components:
-        - type: NameComponent
-          name: player
-        - type: ChildrenComponent
-          firstChild: 7c5a2294-7727-4390-b59e-8a8972598d38
-        - type: TransformComponent
-          position:
-            x: -3
-            y: 0.67
-            z: 0
-          rotation:
-            x: 0
-            y: -0.7068252
-            z: 0
-            w: 0.7073883
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: ScriptComponent
-          name: PlayerController
-          parameters:
-            gravity:
-              type: float
-              data: 0.006
-            jump_speed:
-              type: float
-              data: 0.12
-            move_speed:
-              type: float
-              data: 0.05
-            rotate_speed:
-              type: float
-              data: 0.05
-    - id: 8ca999cd-230d-408b-a428-b53591c984ad
-      components:
-        - type: NameComponent
-          name: board
-        - type: ParentComponent
-          parent: 323c8e88-8d8e-496c-acdf-f050f4013db7
-          nextChild: a1dadba6-b74a-4e1f-81b5-c683881e1502
-        - type: TransformComponent
-          position:
-            x: 0
-            y: 0
-            z: 0
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 24a73a9f-dc88-422c-8d79-411c886a2ec2
-    - id: a1dadba6-b74a-4e1f-81b5-c683881e1502
-      components:
-        - type: NameComponent
-          name: pieces
-        - type: ParentComponent
-          parent: 323c8e88-8d8e-496c-acdf-f050f4013db7
-          nextChild: ~
-        - type: ChildrenComponent
-          firstChild: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
-        - type: TransformComponent
-          position:
-            x: 0
-            y: 0
-            z: 0
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-    - id: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
-      components:
-        - type: NameComponent
-          name: bishop
-        - type: ParentComponent
-          parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
-          nextChild: 830a5225-be6c-481a-bfa7-61d85b052551
-        - type: ChildrenComponent
-          firstChild: e16350cd-abed-4e2a-9ab6-907514c19265
-        - type: TransformComponent
-          position:
-            x: 0
-            y: 0
-            z: 0
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-    - id: e16350cd-abed-4e2a-9ab6-907514c19265
-      components:
-        - type: NameComponent
-          name: piece_bishop_black_01
-        - type: ParentComponent
-          parent: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
-          nextChild: 9974d23a-332c-43cc-8437-14de317b7ead
-        - type: TransformComponent
-          position:
-            x: -0.08683212
-            y: 0.017392656
-            z: 0.20189995
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: b254db78-f829-4238-9c10-9fb2f5fce7e6
-    - id: 9974d23a-332c-43cc-8437-14de317b7ead
-      components:
-        - type: NameComponent
-          name: piece_bishop_black_02
-        - type: ParentComponent
-          parent: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
-          nextChild: 0f5540e7-1803-4868-b43d-63d5d50eb40d
-        - type: TransformComponent
-          position:
-            x: 0.08683212
-            y: 0.017392656
-            z: 0.20189995
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: d6e7e4c1-a7d2-4337-ae5d-45a256433c6b
-    - id: 0f5540e7-1803-4868-b43d-63d5d50eb40d
-      components:
-        - type: NameComponent
-          name: piece_bishop_white_01
-        - type: ParentComponent
-          parent: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
-          nextChild: d6149821-81e3-4335-a248-ce7cd8705611
-        - type: TransformComponent
-          position:
-            x: 0.08683212
-            y: 0.017392656
-            z: -0.20260829
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: f12d0968-2d65-45f0-8364-fbf6d56afd42
-    - id: d6149821-81e3-4335-a248-ce7cd8705611
-      components:
-        - type: NameComponent
-          name: piece_bishop_white_02
-        - type: ParentComponent
-          parent: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
-          nextChild: ~
-        - type: TransformComponent
-          position:
-            x: -0.08683212
-            y: 0.017392656
-            z: -0.20260829
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: b56f0779-4cfa-43d1-9c44-b92f8eb13c81
-    - id: 830a5225-be6c-481a-bfa7-61d85b052551
-      components:
-        - type: NameComponent
-          name: king
-        - type: ParentComponent
-          parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
-          nextChild: 22b6b65b-da0e-4840-977a-603ff2c9c3de
-        - type: ChildrenComponent
-          firstChild: 708c3ab8-5e80-4538-a45f-e827c42d8377
-        - type: TransformComponent
-          position:
-            x: 0
-            y: 0
-            z: 0
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-    - id: 708c3ab8-5e80-4538-a45f-e827c42d8377
-      components:
-        - type: NameComponent
-          name: piece_king_black
-        - type: ParentComponent
-          parent: 830a5225-be6c-481a-bfa7-61d85b052551
-          nextChild: 8856b94f-2073-4add-85ed-74e7cd812951
-        - type: TransformComponent
-          position:
-            x: 0.028944021
-            y: 0.017392585
-            z: 0.20260814
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 183ddbf1-40bf-43db-abae-f2c24352ed53
-    - id: 8856b94f-2073-4add-85ed-74e7cd812951
-      components:
-        - type: NameComponent
-          name: piece_king_white
-        - type: ParentComponent
-          parent: 830a5225-be6c-481a-bfa7-61d85b052551
-          nextChild: ~
-        - type: TransformComponent
-          position:
-            x: 0.02894404
-            y: 0.017392656
-            z: -0.20260829
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: ef1ff94a-e94a-4379-86cd-a9a4949c15e4
-    - id: 22b6b65b-da0e-4840-977a-603ff2c9c3de
-      components:
-        - type: NameComponent
-          name: knight
-        - type: ParentComponent
-          parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
-          nextChild: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-        - type: ChildrenComponent
-          firstChild: 9a055cfc-defc-4ba4-9d62-8e6ce988cb0c
-        - type: TransformComponent
-          position:
-            x: 0
-            y: 0
-            z: 0
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-    - id: 9a055cfc-defc-4ba4-9d62-8e6ce988cb0c
-      components:
-        - type: NameComponent
-          name: piece_knight_black_01
-        - type: ParentComponent
-          parent: 22b6b65b-da0e-4840-977a-603ff2c9c3de
-          nextChild: 5a84f0c1-ea77-47ac-8538-7b1d96909796
-        - type: TransformComponent
-          position:
-            x: -0.1447202
-            y: 0.017392656
-            z: 0.20189995
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 15de614a-23a5-452f-b4b2-9640784dff39
-    - id: 5a84f0c1-ea77-47ac-8538-7b1d96909796
-      components:
-        - type: NameComponent
-          name: piece_knight_black_02
-        - type: ParentComponent
-          parent: 22b6b65b-da0e-4840-977a-603ff2c9c3de
-          nextChild: 2ec4fbab-8148-42df-839a-6eda254d8c30
-        - type: TransformComponent
-          position:
-            x: 0.1447202
-            y: 0.017392656
-            z: 0.20189995
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: d3311bbd-22a7-4419-bd20-1ade329d9bb6
-    - id: 2ec4fbab-8148-42df-839a-6eda254d8c30
-      components:
-        - type: NameComponent
-          name: piece_knight_white_01
-        - type: ParentComponent
-          parent: 22b6b65b-da0e-4840-977a-603ff2c9c3de
-          nextChild: c7eb757d-7af7-45bb-9e26-3df8e6a1465a
-        - type: TransformComponent
-          position:
-            x: 0.1447202
-            y: 0.017392656
-            z: -0.20260829
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: a0cc30a3-15c0-42b9-a436-eb86d8dbb718
-    - id: c7eb757d-7af7-45bb-9e26-3df8e6a1465a
-      components:
-        - type: NameComponent
-          name: piece_knight_white_02
-        - type: ParentComponent
-          parent: 22b6b65b-da0e-4840-977a-603ff2c9c3de
-          nextChild: ~
-        - type: TransformComponent
-          position:
-            x: -0.1447202
-            y: 0.017392656
-            z: -0.20260829
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 7fe0109b-a8f8-4ffa-a94d-1095cfb48235
-    - id: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-      components:
-        - type: NameComponent
-          name: pawn
-        - type: ParentComponent
-          parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
-          nextChild: 95d701cb-cf24-4e50-bedd-87ec9f7f810d
-        - type: ChildrenComponent
-          firstChild: b3ada9ca-585f-4d0e-a40c-fba86b8e1d17
-        - type: TransformComponent
-          position:
-            x: 0
-            y: 0
-            z: 0
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-    - id: b3ada9ca-585f-4d0e-a40c-fba86b8e1d17
-      components:
-        - type: NameComponent
-          name: piece_pawn_black_01
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: d6aaceb6-a89a-4118-9836-f5abf79406b6
-        - type: TransformComponent
-          position:
-            x: -0.20260829
-            y: 0.017392656
-            z: 0.14401186
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 92bfd92a-ab98-44c8-a8fb-776c07445761
-    - id: d6aaceb6-a89a-4118-9836-f5abf79406b6
-      components:
-        - type: NameComponent
-          name: piece_pawn_black_02
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: e3b07611-2932-4b58-8ef0-52fd3d3b31e1
-        - type: TransformComponent
-          position:
-            x: -0.1447202
-            y: 0.017392656
-            z: 0.14401186
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 0bdca8a1-c771-4dd4-a140-aa2967f95dba
-    - id: e3b07611-2932-4b58-8ef0-52fd3d3b31e1
-      components:
-        - type: NameComponent
-          name: piece_pawn_black_03
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: 9dd0c9af-09b7-4399-9bea-6baeaa5f8604
-        - type: TransformComponent
-          position:
-            x: -0.08683212
-            y: 0.017392656
-            z: 0.14401186
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 5d813663-2e20-42e3-a90f-dba0a3505bfb
-    - id: 9dd0c9af-09b7-4399-9bea-6baeaa5f8604
-      components:
-        - type: NameComponent
-          name: piece_pawn_black_04
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: 27c2c445-238e-4ee0-924c-ff1db79db387
-        - type: TransformComponent
-          position:
-            x: -0.02894404
-            y: 0.017392656
-            z: 0.14401186
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: b625f5d5-be54-40ac-85e5-57c4b06607cb
-    - id: 27c2c445-238e-4ee0-924c-ff1db79db387
-      components:
-        - type: NameComponent
-          name: piece_pawn_black_05
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: c716d299-8d60-4c92-baed-2afe5f25470e
-        - type: TransformComponent
-          position:
-            x: 0.02894404
-            y: 0.017392656
-            z: 0.14401186
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: e7154e01-e1dc-4bd7-8e2a-c7d85365f690
-    - id: c716d299-8d60-4c92-baed-2afe5f25470e
-      components:
-        - type: NameComponent
-          name: piece_pawn_black_06
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: b8173b38-dc80-428f-9c93-a3dc8d49cc35
-        - type: TransformComponent
-          position:
-            x: 0.08683212
-            y: 0.017392656
-            z: 0.14401186
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: af78d4b9-9f42-4035-9ccb-a34aaa7faac8
-    - id: b8173b38-dc80-428f-9c93-a3dc8d49cc35
-      components:
-        - type: NameComponent
-          name: piece_pawn_black_07
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: c760c64e-4908-447f-a528-acbed57cb146
-        - type: TransformComponent
-          position:
-            x: 0.1447202
-            y: 0.017392656
-            z: 0.14401186
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: cb1b84cc-325f-4317-ac91-88e750b0b606
-    - id: c760c64e-4908-447f-a528-acbed57cb146
-      components:
-        - type: NameComponent
-          name: piece_pawn_black_08
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: e4a3d12b-0681-42ba-85bc-4c97911fb6e9
-        - type: TransformComponent
-          position:
-            x: 0.20260829
-            y: 0.017392656
-            z: 0.14401186
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: da927bcf-b7d6-4ec9-9ab0-2b7f2ffc8f44
-    - id: e4a3d12b-0681-42ba-85bc-4c97911fb6e9
-      components:
-        - type: NameComponent
-          name: piece_pawn_white_01
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: 73a8a976-5982-4685-a94c-397fe7558842
-        - type: TransformComponent
-          position:
-            x: 0.20260829
-            y: 0.017392656
-            z: -0.1447202
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 83e02db1-0e0d-4d62-a655-0fa24ff2b33e
-    - id: 73a8a976-5982-4685-a94c-397fe7558842
-      components:
-        - type: NameComponent
-          name: piece_pawn_white_02
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: 94ab293d-8d89-4d69-89cb-cb3b5470b293
-        - type: TransformComponent
-          position:
-            x: 0.1447202
-            y: 0.017392656
-            z: -0.1447202
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 7914bd2e-ee29-46a9-be79-28fddf474983
-    - id: 94ab293d-8d89-4d69-89cb-cb3b5470b293
-      components:
-        - type: NameComponent
-          name: piece_pawn_white_03
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: 8c716c0a-22ec-43aa-aa15-2b76640a12ff
-        - type: TransformComponent
-          position:
-            x: 0.08683212
-            y: 0.017392656
-            z: -0.1447202
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: dfeaf78d-740d-4ce2-8bb7-c90ba9a6d48f
-    - id: 8c716c0a-22ec-43aa-aa15-2b76640a12ff
-      components:
-        - type: NameComponent
-          name: piece_pawn_white_04
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: a13ae0cc-ac5e-4630-ba8c-cb9521d27c9d
-        - type: TransformComponent
-          position:
-            x: 0.02894404
-            y: 0.017392656
-            z: -0.1447202
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 9d99e73f-831e-451e-a948-303dbe7c30bb
-    - id: a13ae0cc-ac5e-4630-ba8c-cb9521d27c9d
-      components:
-        - type: NameComponent
-          name: piece_pawn_white_05
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: 6b86802e-d2ac-4e63-8f9f-9dfc23fe7e1d
-        - type: TransformComponent
-          position:
-            x: -0.02894404
-            y: 0.017392656
-            z: -0.1447202
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 8436ba9b-305f-425c-8d74-7f13bea4952d
-    - id: 6b86802e-d2ac-4e63-8f9f-9dfc23fe7e1d
-      components:
-        - type: NameComponent
-          name: piece_pawn_white_06
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: 3941cb4f-2404-46de-a1da-853833f8ccaf
-        - type: TransformComponent
-          position:
-            x: -0.08683212
-            y: 0.017392656
-            z: -0.1447202
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 6ff9b0d6-c0d5-444a-8d30-12e731f79c55
-    - id: 3941cb4f-2404-46de-a1da-853833f8ccaf
-      components:
-        - type: NameComponent
-          name: piece_pawn_white_07
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: e2e01c65-6ec2-4827-a8f4-a07735a8ed6c
-        - type: TransformComponent
-          position:
-            x: -0.1447202
-            y: 0.017392656
-            z: -0.1447202
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 43c6a047-2188-48d9-8afe-22ebc9a7c7b6
-    - id: e2e01c65-6ec2-4827-a8f4-a07735a8ed6c
-      components:
-        - type: NameComponent
-          name: piece_pawn_white_08
-        - type: ParentComponent
-          parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
-          nextChild: ~
-        - type: TransformComponent
-          position:
-            x: -0.20260829
-            y: 0.017392656
-            z: -0.1447202
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 78f43ebd-eaff-40ce-8d8c-2bee0893ef06
-    - id: 95d701cb-cf24-4e50-bedd-87ec9f7f810d
-      components:
-        - type: NameComponent
-          name: queen
-        - type: ParentComponent
-          parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
-          nextChild: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
-        - type: ChildrenComponent
-          firstChild: 955cc1f2-4fb8-48d7-b13a-f4dbdce90e8a
-        - type: TransformComponent
-          position:
-            x: 0
-            y: 0
-            z: 0
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-    - id: 955cc1f2-4fb8-48d7-b13a-f4dbdce90e8a
-      components:
-        - type: NameComponent
-          name: piece_queen_black
-        - type: ParentComponent
-          parent: 95d701cb-cf24-4e50-bedd-87ec9f7f810d
-          nextChild: 2f87f15a-2e71-4b90-b907-9f4e996c3dca
-        - type: TransformComponent
-          position:
-            x: -0.02894404
-            y: 0.017392656
-            z: 0.20189995
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 0ba2f813-d181-46cc-9238-a6ae623bbd75
-    - id: 2f87f15a-2e71-4b90-b907-9f4e996c3dca
-      components:
-        - type: NameComponent
-          name: piece_queen_white
-        - type: ParentComponent
-          parent: 95d701cb-cf24-4e50-bedd-87ec9f7f810d
-          nextChild: ~
-        - type: TransformComponent
-          position:
-            x: -0.02894404
-            y: 0.017392656
-            z: -0.20260829
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 08d68098-d1d8-436a-ab14-a742a004b305
-    - id: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
-      components:
-        - type: NameComponent
-          name: rook
-        - type: ParentComponent
-          parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
-          nextChild: ~
-        - type: ChildrenComponent
-          firstChild: 1467a1a9-691e-4047-ad7c-2679f5f4356b
-        - type: TransformComponent
-          position:
-            x: 0
-            y: 0
-            z: 0
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-    - id: 1467a1a9-691e-4047-ad7c-2679f5f4356b
-      components:
-        - type: NameComponent
-          name: piece_rook_black_01
-        - type: ParentComponent
-          parent: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
-          nextChild: 79c94cc8-20fc-48ec-a363-df04f2296ae2
-        - type: TransformComponent
-          position:
-            x: -0.20260829
-            y: 0.017392656
-            z: 0.20189995
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 354a040a-6c5f-4030-bbc7-1d1cd6433b01
-    - id: 79c94cc8-20fc-48ec-a363-df04f2296ae2
-      components:
-        - type: NameComponent
-          name: piece_rook_black_02
-        - type: ParentComponent
-          parent: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
-          nextChild: 2352897a-f96f-4788-a29d-44cac4e7d6a7
-        - type: TransformComponent
-          position:
-            x: 0.20260829
-            y: 0.017392656
-            z: 0.20189995
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 3238bbbc-22c5-49e0-920f-a3b6ddd006d4
-    - id: 2352897a-f96f-4788-a29d-44cac4e7d6a7
-      components:
-        - type: NameComponent
-          name: piece_rook_white_01
-        - type: ParentComponent
-          parent: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
-          nextChild: d5b7da6a-c1a6-4d8b-a3c0-ba5dcee3e97e
-        - type: TransformComponent
-          position:
-            x: 0.20260829
-            y: 0.017392656
-            z: -0.20260829
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 5a0526fd-2650-421c-9b19-7152379471f7
-    - id: d5b7da6a-c1a6-4d8b-a3c0-ba5dcee3e97e
-      components:
-        - type: NameComponent
-          name: piece_rook_white_02
-        - type: ParentComponent
-          parent: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
-          nextChild: ~
-        - type: TransformComponent
-          position:
-            x: -0.20260829
-            y: 0.017392656
-            z: -0.20260829
-          rotation:
-            x: 0
-            y: 0
-            z: 0
-            w: 1
-          scale:
-            x: 1
-            y: 1
-            z: 1
-        - type: MeshComponent
-          asset: 03b39d3d-3a86-463c-86d5-9282560cddcc
+  - name: player
+    activeCamera: 5a02bd6d-1043-4bc2-a81a-ddd24e0a661d
+    entities:
+      - id: 7c5a2294-7727-4390-b59e-8a8972598d38
+        components:
+          - type: NameComponent
+            name: player_mesh
+          - type: ParentComponent
+            parent: 9fd80650-4799-4c7e-8036-af9f8bdf6c29
+            nextChild: 5a02bd6d-1043-4bc2-a81a-ddd24e0a661d
+          - type: TransformComponent
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 0.1
+              y: 0.5
+              z: 0.1
+          - type: MeshComponent
+            asset: c75a3228-1eb4-48e9-a3c3-68fd2dd19d6f
+      - id: 9fd80650-4799-4c7e-8036-af9f8bdf6c29
+        components:
+          - type: NameComponent
+            name: player
+          - type: ChildrenComponent
+            firstChild: 7c5a2294-7727-4390-b59e-8a8972598d38
+          - type: TransformComponent
+            position:
+              x: -3
+              y: 0.67
+              z: 0
+            rotation:
+              x: 0
+              y: -0.7068252
+              z: 0
+              w: 0.7073883
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: ScriptComponent
+            name: PlayerController
+            parameters:
+              gravity:
+                type: float
+                data: 0.006
+              jump_speed:
+                type: float
+                data: 0.12
+              move_speed:
+                type: float
+                data: 0.05
+              rotate_speed:
+                type: float
+                data: 0.05
+      - id: 5a02bd6d-1043-4bc2-a81a-ddd24e0a661d
+        components:
+          - type: NameComponent
+            name: camera
+          - type: ParentComponent
+            parent: 9fd80650-4799-4c7e-8036-af9f8bdf6c29
+            nextChild: ~
+          - type: TransformComponent
+            position:
+              x: 0
+              y: 1.41
+              z: 1.19
+            rotation:
+              x: -0.31456658
+              y: 0
+              z: 0
+              w: 0.9492355
+            scale:
+              x: 0.01
+              y: 0.01
+              z: 0.1
+          - type: CameraComponent
+            fov: 1.0471976
+            zFar: 1000
+            zNear: 0.1
+  - name: chess set
+    entities:
+      - id: 2352897a-f96f-4788-a29d-44cac4e7d6a7
+        components:
+          - type: NameComponent
+            name: piece_rook_white_01
+          - type: ParentComponent
+            parent: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
+            nextChild: d5b7da6a-c1a6-4d8b-a3c0-ba5dcee3e97e
+          - type: TransformComponent
+            position:
+              x: 0.20260829
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 5a0526fd-2650-421c-9b19-7152379471f7
+      - id: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
+        components:
+          - type: NameComponent
+            name: rook
+          - type: ParentComponent
+            parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
+            nextChild: ~
+          - type: ChildrenComponent
+            firstChild: 1467a1a9-691e-4047-ad7c-2679f5f4356b
+          - type: TransformComponent
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+      - id: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+        components:
+          - type: NameComponent
+            name: pawn
+          - type: ParentComponent
+            parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
+            nextChild: 95d701cb-cf24-4e50-bedd-87ec9f7f810d
+          - type: ChildrenComponent
+            firstChild: b3ada9ca-585f-4d0e-a40c-fba86b8e1d17
+          - type: TransformComponent
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+      - id: 95d701cb-cf24-4e50-bedd-87ec9f7f810d
+        components:
+          - type: NameComponent
+            name: queen
+          - type: ParentComponent
+            parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
+            nextChild: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
+          - type: ChildrenComponent
+            firstChild: 955cc1f2-4fb8-48d7-b13a-f4dbdce90e8a
+          - type: TransformComponent
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+      - id: 73a8a976-5982-4685-a94c-397fe7558842
+        components:
+          - type: NameComponent
+            name: piece_pawn_white_02
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: 94ab293d-8d89-4d69-89cb-cb3b5470b293
+          - type: TransformComponent
+            position:
+              x: 0.1447202
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 7914bd2e-ee29-46a9-be79-28fddf474983
+      - id: 3941cb4f-2404-46de-a1da-853833f8ccaf
+        components:
+          - type: NameComponent
+            name: piece_pawn_white_07
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: e2e01c65-6ec2-4827-a8f4-a07735a8ed6c
+          - type: TransformComponent
+            position:
+              x: -0.1447202
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 43c6a047-2188-48d9-8afe-22ebc9a7c7b6
+      - id: 79c94cc8-20fc-48ec-a363-df04f2296ae2
+        components:
+          - type: NameComponent
+            name: piece_rook_black_02
+          - type: ParentComponent
+            parent: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
+            nextChild: 2352897a-f96f-4788-a29d-44cac4e7d6a7
+          - type: TransformComponent
+            position:
+              x: 0.20260829
+              y: 0.017392656
+              z: 0.20189995
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 3238bbbc-22c5-49e0-920f-a3b6ddd006d4
+      - id: e4a3d12b-0681-42ba-85bc-4c97911fb6e9
+        components:
+          - type: NameComponent
+            name: piece_pawn_white_01
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: 73a8a976-5982-4685-a94c-397fe7558842
+          - type: TransformComponent
+            position:
+              x: 0.20260829
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 83e02db1-0e0d-4d62-a655-0fa24ff2b33e
+      - id: d5b7da6a-c1a6-4d8b-a3c0-ba5dcee3e97e
+        components:
+          - type: NameComponent
+            name: piece_rook_white_02
+          - type: ParentComponent
+            parent: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
+            nextChild: ~
+          - type: TransformComponent
+            position:
+              x: -0.20260829
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 03b39d3d-3a86-463c-86d5-9282560cddcc
+      - id: a13ae0cc-ac5e-4630-ba8c-cb9521d27c9d
+        components:
+          - type: NameComponent
+            name: piece_pawn_white_05
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: 6b86802e-d2ac-4e63-8f9f-9dfc23fe7e1d
+          - type: TransformComponent
+            position:
+              x: -0.02894404
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 8436ba9b-305f-425c-8d74-7f13bea4952d
+      - id: e2e01c65-6ec2-4827-a8f4-a07735a8ed6c
+        components:
+          - type: NameComponent
+            name: piece_pawn_white_08
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: ~
+          - type: TransformComponent
+            position:
+              x: -0.20260829
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 78f43ebd-eaff-40ce-8d8c-2bee0893ef06
+      - id: 955cc1f2-4fb8-48d7-b13a-f4dbdce90e8a
+        components:
+          - type: NameComponent
+            name: piece_queen_black
+          - type: ParentComponent
+            parent: 95d701cb-cf24-4e50-bedd-87ec9f7f810d
+            nextChild: 2f87f15a-2e71-4b90-b907-9f4e996c3dca
+          - type: TransformComponent
+            position:
+              x: -0.02894404
+              y: 0.017392656
+              z: 0.20189995
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 0ba2f813-d181-46cc-9238-a6ae623bbd75
+      - id: 9dd0c9af-09b7-4399-9bea-6baeaa5f8604
+        components:
+          - type: NameComponent
+            name: piece_pawn_black_04
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: 27c2c445-238e-4ee0-924c-ff1db79db387
+          - type: TransformComponent
+            position:
+              x: -0.02894404
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: b625f5d5-be54-40ac-85e5-57c4b06607cb
+      - id: e3b07611-2932-4b58-8ef0-52fd3d3b31e1
+        components:
+          - type: NameComponent
+            name: piece_pawn_black_03
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: 9dd0c9af-09b7-4399-9bea-6baeaa5f8604
+          - type: TransformComponent
+            position:
+              x: -0.08683212
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 5d813663-2e20-42e3-a90f-dba0a3505bfb
+      - id: 27c2c445-238e-4ee0-924c-ff1db79db387
+        components:
+          - type: NameComponent
+            name: piece_pawn_black_05
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: c716d299-8d60-4c92-baed-2afe5f25470e
+          - type: TransformComponent
+            position:
+              x: 0.02894404
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: e7154e01-e1dc-4bd7-8e2a-c7d85365f690
+      - id: c7eb757d-7af7-45bb-9e26-3df8e6a1465a
+        components:
+          - type: NameComponent
+            name: piece_knight_white_02
+          - type: ParentComponent
+            parent: 22b6b65b-da0e-4840-977a-603ff2c9c3de
+            nextChild: ~
+          - type: TransformComponent
+            position:
+              x: -0.1447202
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 7fe0109b-a8f8-4ffa-a94d-1095cfb48235
+      - id: 9a055cfc-defc-4ba4-9d62-8e6ce988cb0c
+        components:
+          - type: NameComponent
+            name: piece_knight_black_01
+          - type: ParentComponent
+            parent: 22b6b65b-da0e-4840-977a-603ff2c9c3de
+            nextChild: 5a84f0c1-ea77-47ac-8538-7b1d96909796
+          - type: TransformComponent
+            position:
+              x: -0.1447202
+              y: 0.017392656
+              z: 0.20189995
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 15de614a-23a5-452f-b4b2-9640784dff39
+      - id: c716d299-8d60-4c92-baed-2afe5f25470e
+        components:
+          - type: NameComponent
+            name: piece_pawn_black_06
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: b8173b38-dc80-428f-9c93-a3dc8d49cc35
+          - type: TransformComponent
+            position:
+              x: 0.08683212
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: af78d4b9-9f42-4035-9ccb-a34aaa7faac8
+      - id: 830a5225-be6c-481a-bfa7-61d85b052551
+        components:
+          - type: NameComponent
+            name: king
+          - type: ParentComponent
+            parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
+            nextChild: 22b6b65b-da0e-4840-977a-603ff2c9c3de
+          - type: ChildrenComponent
+            firstChild: 708c3ab8-5e80-4538-a45f-e827c42d8377
+          - type: TransformComponent
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+      - id: d6149821-81e3-4335-a248-ce7cd8705611
+        components:
+          - type: NameComponent
+            name: piece_bishop_white_02
+          - type: ParentComponent
+            parent: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
+            nextChild: ~
+          - type: TransformComponent
+            position:
+              x: -0.08683212
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: b56f0779-4cfa-43d1-9c44-b92f8eb13c81
+      - id: 0f5540e7-1803-4868-b43d-63d5d50eb40d
+        components:
+          - type: NameComponent
+            name: piece_bishop_white_01
+          - type: ParentComponent
+            parent: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
+            nextChild: d6149821-81e3-4335-a248-ce7cd8705611
+          - type: TransformComponent
+            position:
+              x: 0.08683212
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: f12d0968-2d65-45f0-8364-fbf6d56afd42
+      - id: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
+        components:
+          - type: NameComponent
+            name: bishop
+          - type: ParentComponent
+            parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
+            nextChild: 830a5225-be6c-481a-bfa7-61d85b052551
+          - type: ChildrenComponent
+            firstChild: e16350cd-abed-4e2a-9ab6-907514c19265
+          - type: TransformComponent
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+      - id: 9974d23a-332c-43cc-8437-14de317b7ead
+        components:
+          - type: NameComponent
+            name: piece_bishop_black_02
+          - type: ParentComponent
+            parent: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
+            nextChild: 0f5540e7-1803-4868-b43d-63d5d50eb40d
+          - type: TransformComponent
+            position:
+              x: 0.08683212
+              y: 0.017392656
+              z: 0.20189995
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: d6e7e4c1-a7d2-4337-ae5d-45a256433c6b
+      - id: 8c716c0a-22ec-43aa-aa15-2b76640a12ff
+        components:
+          - type: NameComponent
+            name: piece_pawn_white_04
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: a13ae0cc-ac5e-4630-ba8c-cb9521d27c9d
+          - type: TransformComponent
+            position:
+              x: 0.02894404
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 9d99e73f-831e-451e-a948-303dbe7c30bb
+      - id: b3ada9ca-585f-4d0e-a40c-fba86b8e1d17
+        components:
+          - type: NameComponent
+            name: piece_pawn_black_01
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: d6aaceb6-a89a-4118-9836-f5abf79406b6
+          - type: TransformComponent
+            position:
+              x: -0.20260829
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 92bfd92a-ab98-44c8-a8fb-776c07445761
+      - id: 1467a1a9-691e-4047-ad7c-2679f5f4356b
+        components:
+          - type: NameComponent
+            name: piece_rook_black_01
+          - type: ParentComponent
+            parent: be6d33a7-d86c-4874-87bb-4b4b2d202ff7
+            nextChild: 79c94cc8-20fc-48ec-a363-df04f2296ae2
+          - type: TransformComponent
+            position:
+              x: -0.20260829
+              y: 0.017392656
+              z: 0.20189995
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 354a040a-6c5f-4030-bbc7-1d1cd6433b01
+      - id: c760c64e-4908-447f-a528-acbed57cb146
+        components:
+          - type: NameComponent
+            name: piece_pawn_black_08
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: e4a3d12b-0681-42ba-85bc-4c97911fb6e9
+          - type: TransformComponent
+            position:
+              x: 0.20260829
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: da927bcf-b7d6-4ec9-9ab0-2b7f2ffc8f44
+      - id: 6b86802e-d2ac-4e63-8f9f-9dfc23fe7e1d
+        components:
+          - type: NameComponent
+            name: piece_pawn_white_06
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: 3941cb4f-2404-46de-a1da-853833f8ccaf
+          - type: TransformComponent
+            position:
+              x: -0.08683212
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 6ff9b0d6-c0d5-444a-8d30-12e731f79c55
+      - id: 8856b94f-2073-4add-85ed-74e7cd812951
+        components:
+          - type: NameComponent
+            name: piece_king_white
+          - type: ParentComponent
+            parent: 830a5225-be6c-481a-bfa7-61d85b052551
+            nextChild: ~
+          - type: TransformComponent
+            position:
+              x: 0.02894404
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: ef1ff94a-e94a-4379-86cd-a9a4949c15e4
+      - id: a1dadba6-b74a-4e1f-81b5-c683881e1502
+        components:
+          - type: NameComponent
+            name: pieces
+          - type: ParentComponent
+            parent: 323c8e88-8d8e-496c-acdf-f050f4013db7
+            nextChild: ~
+          - type: ChildrenComponent
+            firstChild: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
+          - type: TransformComponent
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+      - id: e4d46889-bc75-45a7-9434-0ccd58ff9bfa
+        components:
+          - type: NameComponent
+            name: light
+          - type: TransformComponent
+            position:
+              x: 4.995809
+              y: 1.6853842
+              z: 3.6796772
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1.0000001
+              y: 1
+              z: 0.9999999
+          - type: LightComponent
+            lightType: directional
+            color:
+              x: 1
+              y: 0.8784314
+              z: 0.6745098
+            intentsity: 10
+            attenuation: 0
+      - id: 94ab293d-8d89-4d69-89cb-cb3b5470b293
+        components:
+          - type: NameComponent
+            name: piece_pawn_white_03
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: 8c716c0a-22ec-43aa-aa15-2b76640a12ff
+          - type: TransformComponent
+            position:
+              x: 0.08683212
+              y: 0.017392656
+              z: -0.1447202
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: dfeaf78d-740d-4ce2-8bb7-c90ba9a6d48f
+      - id: 2ec4fbab-8148-42df-839a-6eda254d8c30
+        components:
+          - type: NameComponent
+            name: piece_knight_white_01
+          - type: ParentComponent
+            parent: 22b6b65b-da0e-4840-977a-603ff2c9c3de
+            nextChild: c7eb757d-7af7-45bb-9e26-3df8e6a1465a
+          - type: TransformComponent
+            position:
+              x: 0.1447202
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: a0cc30a3-15c0-42b9-a436-eb86d8dbb718
+      - id: 8ca999cd-230d-408b-a428-b53591c984ad
+        components:
+          - type: NameComponent
+            name: board
+          - type: ParentComponent
+            parent: 323c8e88-8d8e-496c-acdf-f050f4013db7
+            nextChild: a1dadba6-b74a-4e1f-81b5-c683881e1502
+          - type: TransformComponent
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 24a73a9f-dc88-422c-8d79-411c886a2ec2
+      - id: d6aaceb6-a89a-4118-9836-f5abf79406b6
+        components:
+          - type: NameComponent
+            name: piece_pawn_black_02
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: e3b07611-2932-4b58-8ef0-52fd3d3b31e1
+          - type: TransformComponent
+            position:
+              x: -0.1447202
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 0bdca8a1-c771-4dd4-a140-aa2967f95dba
+      - id: 22b6b65b-da0e-4840-977a-603ff2c9c3de
+        components:
+          - type: NameComponent
+            name: knight
+          - type: ParentComponent
+            parent: a1dadba6-b74a-4e1f-81b5-c683881e1502
+            nextChild: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+          - type: ChildrenComponent
+            firstChild: 9a055cfc-defc-4ba4-9d62-8e6ce988cb0c
+          - type: TransformComponent
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+      - id: 708c3ab8-5e80-4538-a45f-e827c42d8377
+        components:
+          - type: NameComponent
+            name: piece_king_black
+          - type: ParentComponent
+            parent: 830a5225-be6c-481a-bfa7-61d85b052551
+            nextChild: 8856b94f-2073-4add-85ed-74e7cd812951
+          - type: TransformComponent
+            position:
+              x: 0.028944021
+              y: 0.017392585
+              z: 0.20260814
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 183ddbf1-40bf-43db-abae-f2c24352ed53
+      - id: 5a84f0c1-ea77-47ac-8538-7b1d96909796
+        components:
+          - type: NameComponent
+            name: piece_knight_black_02
+          - type: ParentComponent
+            parent: 22b6b65b-da0e-4840-977a-603ff2c9c3de
+            nextChild: 2ec4fbab-8148-42df-839a-6eda254d8c30
+          - type: TransformComponent
+            position:
+              x: 0.1447202
+              y: 0.017392656
+              z: 0.20189995
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: d3311bbd-22a7-4419-bd20-1ade329d9bb6
+      - id: b8173b38-dc80-428f-9c93-a3dc8d49cc35
+        components:
+          - type: NameComponent
+            name: piece_pawn_black_07
+          - type: ParentComponent
+            parent: d9e52ba7-b318-4c91-9eed-89e6d9c3a952
+            nextChild: c760c64e-4908-447f-a528-acbed57cb146
+          - type: TransformComponent
+            position:
+              x: 0.1447202
+              y: 0.017392656
+              z: 0.14401186
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: cb1b84cc-325f-4317-ac91-88e750b0b606
+      - id: 323c8e88-8d8e-496c-acdf-f050f4013db7
+        components:
+          - type: NameComponent
+            name: chess
+          - type: ChildrenComponent
+            firstChild: 8ca999cd-230d-408b-a428-b53591c984ad
+          - type: TransformComponent
+            position:
+              x: 0
+              y: 0
+              z: 0
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 10
+              y: 10
+              z: 10
+      - id: 2f87f15a-2e71-4b90-b907-9f4e996c3dca
+        components:
+          - type: NameComponent
+            name: piece_queen_white
+          - type: ParentComponent
+            parent: 95d701cb-cf24-4e50-bedd-87ec9f7f810d
+            nextChild: ~
+          - type: TransformComponent
+            position:
+              x: -0.02894404
+              y: 0.017392656
+              z: -0.20260829
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: 08d68098-d1d8-436a-ab14-a742a004b305
+      - id: e16350cd-abed-4e2a-9ab6-907514c19265
+        components:
+          - type: NameComponent
+            name: piece_bishop_black_01
+          - type: ParentComponent
+            parent: 19cc42cf-09ea-4c20-bcd1-0f8ffda3fd16
+            nextChild: 9974d23a-332c-43cc-8437-14de317b7ead
+          - type: TransformComponent
+            position:
+              x: -0.08683212
+              y: 0.017392656
+              z: 0.20189995
+            rotation:
+              x: 0
+              y: 0
+              z: 0
+              w: 1
+            scale:
+              x: 1
+              y: 1
+              z: 1
+          - type: MeshComponent
+            asset: b254db78-f829-4238-9c10-9fb2f5fce7e6
 editorCamera:
   position:
-    x: 3.0470977
-    y: 2.7203357
-    z: 4.390935
+    x: -4.8190303
+    y: 5.4429336
+    z: 6.1492753
   rotation:
-    x: -0.23971277
-    y: 0.23971277
-    z: 0.061208718
-    w: 0.9387913
+    x: 0.2474699
+    y: 0.36048695
+    z: 0.09981142
+    w: -0.8937816
   fov: 1.0471976
   zFar: 1000
   zNear: 0.1
-selectedEntity: 323c8e88-8d8e-496c-acdf-f050f4013db7
-imguiSettings: "[Window][WindowOverViewport_11111111]\nPos=0,19\nSize=1280,701\nCollapsed=0\n\n[Window][Debug##Default]\nPos=60,60\nSize=400,400\nCollapsed=0\n\n[Window][viewport]\nPos=0,19\nSize=1004,525\nCollapsed=0\nDockId=0x00000001,0\n\n[Window][Scene graph]\nPos=1006,19\nSize=274,273\nCollapsed=0\nDockId=0x00000005,0\n\n[Window][Entity inspector]\nPos=1006,294\nSize=274,426\nCollapsed=0\nDockId=0x00000006,0\n\n[Window][Scenes]\nPos=0,546\nSize=1004,174\nCollapsed=0\nDockId=0x00000002,0\n\n[Window][Project properties]\nPos=371,108\nSize=537,504\nCollapsed=0\n\n[Window][Resources]\nPos=0,546\nSize=1004,174\nCollapsed=0\nDockId=0x00000002,1\n\n[Window][Asset manager]\nPos=60,60\nSize=806,398\nCollapsed=0\n\n[Window][##MainMenuBar]\nPos=0,0\nSize=1280,19\nCollapsed=0\n\n[Window][Import glTF]\nPos=371,151\nSize=537,417\nCollapsed=0\n\n[Table][0x816C4F30,5]\nRefScale=13\n\n[Table][0xEE864C8F,5]\nRefScale=13\n\n[Table][0x69E08589,5]\nRefScale=13\n\n[Docking][Data]\nDockSpace     ID=0x08BD597D Window=0x1BBC0F80 Pos=0,19 Size=1280,701 Split=X\n  DockNode    ID=0x00000003 Parent=0x08BD597D SizeRef=1004,701 Split=Y\n    DockNode  ID=0x00000001 Parent=0x00000003 SizeRef=1280,525 CentralNode=1 Selected=0xF6034841\n    DockNode  ID=0x00000002 Parent=0x00000003 SizeRef=1280,174 Selected=0x30401527\n  DockNode    ID=0x00000004 Parent=0x08BD597D SizeRef=274,701 Split=Y Selected=0x848E2614\n    DockNode  ID=0x00000005 Parent=0x00000004 SizeRef=142,273 Selected=0x2C1AB1E4\n    DockNode  ID=0x00000006 Parent=0x00000004 SizeRef=142,426 Selected=0x848E2614\n\n"
+selectedEntities:
+  - 323c8e88-8d8e-496c-acdf-f050f4013db7
+  - e4d46889-bc75-45a7-9434-0ccd58ff9bfa
+imguiSettings: "[Window][WindowOverViewport_11111111]\nPos=0,22\nSize=1920,930\nCollapsed=0\n\n[Window][Debug##Default]\nPos=60,60\nSize=400,400\nCollapsed=0\n\n[Window][viewport]\nPos=0,22\nSize=1643,753\nCollapsed=0\nDockId=0x00000001,0\n\n[Window][Scene graph]\nPos=1646,22\nSize=274,379\nCollapsed=0\nDockId=0x00000005,0\n\n[Window][Entity inspector]\nPos=1646,404\nSize=274,548\nCollapsed=0\nDockId=0x00000006,0\n\n[Window][Scenes]\nPos=0,778\nSize=1643,174\nCollapsed=0\nDockId=0x00000002,0\n\n[Window][Project properties]\nPos=371,108\nSize=537,504\nCollapsed=0\n\n[Window][Resources]\nPos=0,546\nSize=1004,174\nCollapsed=0\nDockId=0x00000002,1\n\n[Window][Asset manager]\nPos=60,60\nSize=806,398\nCollapsed=0\n\n[Window][##MainMenuBar]\nPos=0,0\nSize=1920,22\nCollapsed=0\n\n[Window][Import glTF]\nPos=371,151\nSize=537,417\nCollapsed=0\n\n[Window][Assets]\nPos=0,778\nSize=1643,174\nCollapsed=0\nDockId=0x00000002,1\n\n[Window][Rename scene]\nPos=821,432\nSize=278,88\nCollapsed=0\n\n[Table][0x816C4F30,5]\nRefScale=13\n\n[Table][0xEE864C8F,5]\nRefScale=13\n\n[Table][0x69E08589,5]\nRefScale=13\n\n[Docking][Data]\nDockSpace     ID=0x08BD597D Window=0x1BBC0F80 Pos=0,22 Size=1920,930 Split=X\n  DockNode    ID=0x00000003 Parent=0x08BD597D SizeRef=1004,701 Split=Y\n    DockNode  ID=0x00000001 Parent=0x00000003 SizeRef=1280,525 CentralNode=1 Selected=0xF6034841\n    DockNode  ID=0x00000002 Parent=0x00000003 SizeRef=1280,174 Selected=0xC73B27C0\n  DockNode    ID=0x00000004 Parent=0x08BD597D SizeRef=274,701 Split=Y Selected=0x848E2614\n    DockNode  ID=0x00000005 Parent=0x00000004 SizeRef=142,284 Selected=0x2C1AB1E4\n    DockNode  ID=0x00000006 Parent=0x00000004 SizeRef=142,411 Selected=0x848E2614\n\n"

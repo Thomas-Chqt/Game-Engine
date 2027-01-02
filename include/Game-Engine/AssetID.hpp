@@ -12,4 +12,12 @@ inline constexpr auto BUILT_IN_DEFAULT_MATERIAL_ID = *AssetID::from_string("7d35
 inline constexpr auto BUILT_IN_WHITE_TEXTURE_ID = *AssetID::from_string("e3ac412d-581c-41c7-a49d-1b1a3633af95");
 inline constexpr auto BUILT_IN_NORMAL_TEXTURE_ID = *AssetID::from_string("e9c45667-b595-404c-8a09-d52e95a24cdf");
 
+constexpr bool isBuiltInAsset(AssetID id)
+{
+    return id == BUILT_IN_CUBE_ID
+        || id == BUILT_IN_DEFAULT_MATERIAL_ID
+        || id == BUILT_IN_WHITE_TEXTURE_ID
+        || id == BUILT_IN_NORMAL_TEXTURE_ID;
+}
+
 }

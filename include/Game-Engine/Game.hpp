@@ -36,6 +36,8 @@ public:
 
     Game(const Descriptor&);
 
+    void update(float deltaTime);
+
     auto& inputContext(this auto&& self) { return self.m_inputContext; }
 
     auto& rootScene(this auto&& self) { return self.m_rootScene; }

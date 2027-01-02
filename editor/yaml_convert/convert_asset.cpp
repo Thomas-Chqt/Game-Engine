@@ -36,12 +36,6 @@ namespace GE_Editor
 namespace
 {
 
-bool isBuiltIn(GE::AssetID id)
-{
-    return id == GE::BUILT_IN_CUBE_ID || id == GE::BUILT_IN_DEFAULT_MATERIAL_ID
-        || id == GE::BUILT_IN_WHITE_TEXTURE_ID || id == GE::BUILT_IN_NORMAL_TEXTURE_ID;
-}
-
 const std::string& requireScalar(const YAML::Node& node)
 {
     if (!node.IsScalar())
@@ -242,7 +236,7 @@ YAML::Node encodeAssetRecords(const GE::AssetRegistry& registry, std::vector<GE:
         const auto it = registry.records().find(id);
         if (it == registry.records().end())
             throw std::runtime_error(std::format("missing asset {}", uuids::to_string(id)));
-        if (!isBuiltIn(id))
+        if (!GE::isBuiltInAsset(id))
             reachable.emplace(id, it->second.get());
         for (const auto dependency : it->second->dependencies())
             pending.push_back(dependency);

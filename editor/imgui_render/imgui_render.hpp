@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <array>
 
 #include <glm/glm.hpp>
@@ -44,25 +45,22 @@ void floatBuff(glm::vec<S, float> vec, auto&& render)
 }
 
 template<GE::Component T>
-void componentEditWidget(GE::Entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*) { static_assert(false, "not implemented"); }
+void componentEditWidget(GE::Entity, [[maybe_unused]] const GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*) { static_assert(false, "not implemented"); }
 
 template<>
-void componentEditWidget<GE::NameComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
+void componentEditWidget<GE::TransformComponent>(GE::Entity entity, [[maybe_unused]] const GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
 
 template<>
-void componentEditWidget<GE::TransformComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
+void componentEditWidget<GE::CameraComponent>(GE::Entity entity, [[maybe_unused]] const GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
 
 template<>
-void componentEditWidget<GE::CameraComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
+void componentEditWidget<GE::LightComponent>(GE::Entity entity, [[maybe_unused]] const GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
 
 template<>
-void componentEditWidget<GE::LightComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
+void componentEditWidget<GE::ScriptComponent>(GE::Entity entity, [[maybe_unused]] const GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
 
 template<>
-void componentEditWidget<GE::ScriptComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
-
-template<>
-void componentEditWidget<GE::MeshComponent>(GE::Entity entity, [[maybe_unused]] GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
+void componentEditWidget<GE::MeshComponent>(GE::Entity entity, [[maybe_unused]] const GE::AssetRegistry&, [[maybe_unused]] GE::AssetManager&, [[maybe_unused]] const GE::ScriptLibrary*);
 
 template<typename Fn>
 bool collapsingHeaderWithActionButton(const char* title, const char* buttonLabel, std::string_view buttonIdSuffix, const Fn& fn)
@@ -92,6 +90,8 @@ struct EditableProjectProperties
 
 bool renderPropertiesWindow(EditableProjectProperties&);
 
+struct AssetBrowserState;
+void renderAssetBrowser(const GE::AssetRegistry&, AssetBrowserState&);
 void renderAssetManagerDebugWindow(const GE::AssetRegistry&, const GE::AssetManager&);
 
 using MenuItem = std::pair<std::string_view, std::function<void()>>;
@@ -136,20 +136,12 @@ void menuFromPath(MenuItemRange auto&& items, int offset = 0)
     }
 }
 
-void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selectedEntity, GE::AssetManager& assetManager);
+struct ComponentInspectorState;
+struct SceneGraphState;
 
-template<typename T>
-void tileGrid(const std::ranges::range auto& items, const std::function<void(const T&)>& fn) requires std::same_as<std::ranges::range_value_t<std::remove_cvref_t<decltype(items)>>, T>
-{
-    for (const auto& item : items)
-    {
-        float posA = ImGui::GetCursorScreenPos().x;
-        fn(item);
-        ImGui::SameLine();
-        float posB = ImGui::GetCursorScreenPos().x;
-        float tileSize = posB - posA;
-        if (tileSize > ImGui::GetContentRegionAvail().x)
-            ImGui::NewLine();
-    }
-}
+void renderComponentInspector(GE::Scene&, GE::Entity, const GE::AssetRegistry&, GE::AssetManager&, const GE::ScriptLibrary*, ComponentInspectorState&);
+
+std::optional<GE::Scene> renderSceneGraph(GE::Scene& editedScene, std::unordered_set<GE::EntityID>& selection,
+    GE::AssetManager& assetManager, SceneGraphState&);
+
 }

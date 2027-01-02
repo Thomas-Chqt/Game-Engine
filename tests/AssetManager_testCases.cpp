@@ -1194,11 +1194,13 @@ TEST_F(AssetManagerMockDeviceTest, transformedMeshAssetLoadsMeshGeometryWithoutN
     EXPECT_EQ(material.baseColor, glm::vec4(1.0f));
 }
 
-TEST_F(AssetManagerMockDeviceTest, meshLoaderLoadsMeshIdWithoutScenes)
+TEST_F(AssetManagerMockDeviceTest, importGltfRegistersOnlyNodeReferencedMeshesWithoutScenes)
 {
     AssetTestContext context(m_device, m_threadPool);
     auto& assets = context.manager;
+    const auto builtInCount = context.registry.records().size();
     context.importGltf(noSceneDummyMeshPath());
+    EXPECT_EQ(context.registry.records().size(), builtInCount + 1);
     const auto meshId = assetNamed(context.registry, GE::AssetType::mesh, "triangle");
     GE::AssetHandle<GE::Mesh> mesh(meshId, assets);
     mesh.completion().get();
@@ -1388,7 +1390,7 @@ TEST_F(AssetManagerMockDeviceTest, gameStartsFromIndependentRoot)
     EXPECT_EQ(assets.refCount(GE::BUILT_IN_CUBE_ID), 0u);
 }
 
-TEST_F(AssetManagerMockDeviceTest, gameCreatesAndReleasesRootScriptInstance)
+TEST_F(AssetManagerMockDeviceTest, gameUpdatesRootScriptsWithTheSameDeltaTime)
 {
     AssetTestContext context(m_device, m_threadPool);
     GE::ScriptLibrary scriptLibrary(GE_TEST_SCRIPT_LIB);
@@ -1397,14 +1399,19 @@ TEST_F(AssetManagerMockDeviceTest, gameCreatesAndReleasesRootScriptInstance)
         GE::Game game(GE::Game::Descriptor{
             .assetManager = &context.manager,
             .inputContext = {},
-            .rootScene = makeSceneDescriptor("root", {{sceneEntity1, {
-                GE::TransformComponent{},
-                GE::ScriptComponent{.name = "TestScript", .parameters = {{"speed", 7.0f}}}
-            }}}),
+            .rootScene = makeSceneDescriptor("root", {
+                {sceneEntity1, {GE::TransformComponent{}, GE::ScriptComponent{.name = "TestScript", .parameters = {{"speed", 7.0f}}}}},
+                {sceneEntity2, {GE::TransformComponent{}, GE::ScriptComponent{.name = "TestScript"}}}
+            }),
             .scriptLibrary = &scriptLibrary
         });
         instance = game.rootScene().ecsRegistry().get<GE::ScriptComponent>(sceneEntity1).instance;
         EXPECT_FALSE(instance.expired());
+
+        constexpr float frameDelta = 0.016f;
+        game.update(frameDelta);
+        for (const auto id : {sceneEntity1, sceneEntity2})
+            EXPECT_FLOAT_EQ(game.rootScene().ecsRegistry().get<GE::TransformComponent>(id).position.x, frameDelta);
     }
     EXPECT_TRUE(instance.expired());
 }
