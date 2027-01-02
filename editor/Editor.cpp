@@ -117,10 +117,8 @@ Editor::Editor(std::span<const char*> args)
 
     ImGuiPlatformIO& platformIO = ImGui::GetPlatformIO();
     platformIO.Platform_GetClipboardTextFn = [](ImGuiContext*) {
-        static std::string clipboardText;
         auto& window = *static_cast<GE::Window*>(ImGui::GetIO().BackendPlatformUserData);
-        clipboardText = window.clipboardString();
-        return clipboardText.c_str();
+        return window.clipboardString().data();
     };
     platformIO.Platform_SetClipboardTextFn = [](ImGuiContext*, const char* text) {
         auto& window = *static_cast<GE::Window*>(ImGui::GetIO().BackendPlatformUserData);
