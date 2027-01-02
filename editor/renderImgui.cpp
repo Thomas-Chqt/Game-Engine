@@ -258,7 +258,7 @@ void Editor::renderImgui(float deltaTime)
 
     if (ImGui::Begin("Scene graph"))
     {
-        renderSceneGraph(m_editorRootScene, m_selectedEntity, assetManager());
+        renderSceneGraph(m_editorRootScene, m_selectedEntity, assetManager(), ui.sceneGraph);
     }
     ImGui::End();
 

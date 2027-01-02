@@ -1,5 +1,7 @@
 #pragma once
 
+#include "imgui_render/ui_state.hpp"
+
 #include <cstdint>
 #include <string>
 #include <variant>
@@ -11,6 +13,7 @@ struct EditorUiState
 {
     bool projectPropertiesOpen = false;
     bool assetManagerWindowOpen = false;
+    SceneGraphState sceneGraph;
     std::string statusMessage;
     double statusUntil = 0.0;
     std::variant<std::string, uint64_t> viewportTexture = std::string("viewportBackBuffer");

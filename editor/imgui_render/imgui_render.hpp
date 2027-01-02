@@ -136,7 +136,9 @@ void menuFromPath(MenuItemRange auto&& items, int offset = 0)
     }
 }
 
-void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selectedEntity, GE::AssetManager& assetManager);
+struct SceneGraphState;
+
+void renderSceneGraph(GE::Scene& editedScene, std::optional<GE::Entity>& selectedEntity, GE::AssetManager& assetManager, SceneGraphState&);
 
 template<typename T>
 void tileGrid(const std::ranges::range auto& items, const std::function<void(const T&)>& fn) requires std::same_as<std::ranges::range_value_t<std::remove_cvref_t<decltype(items)>>, T>
