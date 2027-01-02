@@ -333,7 +333,8 @@ void Editor::renderImgui(float deltaTime)
         );
         ImGui::SetNextWindowSize(windowSize, ImGuiCond_Appearing);
 
-        if (ImGui::Begin("Project properties", &ui.projectPropertiesOpen, ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse))
+        if (ImGui::Begin("Project properties", &ui.projectPropertiesOpen, ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse)
+            && ui.projectPropertiesOpen)
         {
             EditableProjectProperties properties{
                 .projectName = m_projectName,
