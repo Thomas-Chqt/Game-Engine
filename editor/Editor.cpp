@@ -249,8 +249,9 @@ void Editor::loadProject(Project&& project)
 
     m_editorCamera = project.editorCamera;
     setRootScene(std::move(project.rootScene));
-    if (project.selectedEntityId && m_editorRootScene.ecsRegistry().isValidEntityID(*project.selectedEntityId))
-        m_selectedEntities.insert(*project.selectedEntityId);
+    auto& registry = m_editorRootScene.ecsRegistry();
+    std::erase_if(project.selectedEntityIds, [&](GE::EntityID id) { return !registry.isValidEntityID(id); });
+    m_selectedEntities = std::move(project.selectedEntityIds);
 
 
     ImGui::LoadIniSettingsFromMemory(project.imguiSettings.c_str());
@@ -277,7 +278,7 @@ void Editor::saveProject()
         .rootScene = m_editorRootScene.snapshot(),
 
         .editorCamera = m_editorCamera,
-        .selectedEntityId = m_selectedEntities.size() == 1 ? std::optional{*m_selectedEntities.begin()} : std::nullopt,
+        .selectedEntityIds = m_selectedEntities,
 
         .imguiSettings = ImGui::SaveIniSettingsToMemory(),
     };

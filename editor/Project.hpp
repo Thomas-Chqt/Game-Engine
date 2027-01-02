@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -41,7 +42,7 @@ struct Project
     GE::Scene rootScene;
 
     EditorCamera editorCamera;
-    std::optional<GE::EntityID> selectedEntityId;
+    std::unordered_set<GE::EntityID> selectedEntityIds;
 
     std::string imguiSettings;
 };

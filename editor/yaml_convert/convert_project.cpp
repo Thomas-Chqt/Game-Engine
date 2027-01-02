@@ -17,6 +17,7 @@
 #include <uuid.h>
 #include <yaml-cpp/node/node.h>
 
+#include <algorithm>
 #include <format>
 #include <utility>
 #include <variant>
@@ -161,8 +162,9 @@ Node convert<GE_Editor::Project>::encode(const GE_Editor::Project& rhs, const GE
 
     node["editorCamera"] = rhs.editorCamera;
 
-    if (rhs.selectedEntityId.has_value())
-        node["selectedEntity"] = *rhs.selectedEntityId;
+    std::vector<GE::EntityID> selectedEntities(rhs.selectedEntityIds.begin(), rhs.selectedEntityIds.end());
+    std::sort(selectedEntities.begin(), selectedEntities.end());
+    node["selectedEntities"] = selectedEntities;
 
     node["imguiSettings"] = rhs.imguiSettings;
     return node;
@@ -220,9 +222,17 @@ bool convert<GE_Editor::Project>::decode(const Node& node, GE_Editor::Project& r
 
     rhs.editorCamera = node["editorCamera"].as<GE_Editor::EditorCamera>();
 
-    rhs.selectedEntityId = node["selectedEntity"]
-        ? node["selectedEntity"].as<std::optional<GE::EntityID>>()
-        : std::nullopt;
+    rhs.selectedEntityIds.clear();
+    if (const auto selectedEntities = node["selectedEntities"]) {
+        if (!selectedEntities.IsSequence())
+            return false;
+        for (const auto& entity : selectedEntities)
+            rhs.selectedEntityIds.insert(entity.as<GE::EntityID>());
+    }
+    else if (const auto selectedEntity = node["selectedEntity"]) {
+        if (const auto id = selectedEntity.as<std::optional<GE::EntityID>>())
+            rhs.selectedEntityIds.insert(*id);
+    }
 
     rhs.imguiSettings = node["imguiSettings"].as<std::string>();
 
