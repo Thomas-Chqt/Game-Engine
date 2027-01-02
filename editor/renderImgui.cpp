@@ -7,6 +7,7 @@
  */
 
 #include "Editor.hpp"
+#include "EditorTheme.hpp"
 #include "ImGuizmo.h"
 #include "imgui_render/imgui_render.hpp"
 
@@ -222,7 +223,7 @@ void Editor::renderImgui(float deltaTime)
                 VIEW_MANIPULATE_ORBIT_DISTANCE,
                 viewManipulatePosition,
                 viewManipulateSize,
-                IM_COL32(16, 16, 16, 96)
+                ImGui::ColorConvertFloat4ToU32(Theme::orientationBackground)
             );
             if (ImGuizmo::IsUsingViewManipulate()) {
                 m_editorCamera.setViewMatrix(viewMatrix);
