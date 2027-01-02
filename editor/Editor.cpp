@@ -324,6 +324,10 @@ void Editor::insertScene(const GE::Scene& source)
         assert(!meshComponent.mesh.isValid());
         meshComponent.mesh = GE::AssetHandle<GE::Mesh>(meshComponent.mesh.id(), assetManager());
     });
+
+    m_viewportReadbackFuture = {};
+    m_viewportReadbackRequest.reset();
+    m_selectedEntities = std::move(insertedIds);
 }
 
 void Editor::selectAllEntities()

@@ -178,6 +178,7 @@ void Editor::renderImgui(float deltaTime)
             m_viewportSize = {newWidth, newHeight};
         }
 
+        bool sceneDropped = false;
         if (ImGui::BeginDragDropTarget())
         {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("scene_dnd"); payload && payload->IsDelivery() && m_game.has_value() == false)
@@ -188,6 +189,7 @@ void Editor::renderImgui(float deltaTime)
                 assert(sceneIndex < m_scenes.size());
                 // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
                 insertScene(m_scenes[sceneIndex]);
+                sceneDropped = true;
             }
             ImGui::EndDragDropTarget();
         }
@@ -248,7 +250,7 @@ void Editor::renderImgui(float deltaTime)
             }
         }
 
-        if (viewportMousePosition && viewportImageClicked && m_game.has_value() == false && !toolbarHovered && !selectAll
+        if (viewportMousePosition && viewportImageClicked && m_game.has_value() == false && !toolbarHovered && !sceneDropped && !selectAll
             && (transformGizmoRendered == false || ImGuizmo::IsOver() == false)
             && ImGuizmo::IsUsingAny() == false
             && ImGuizmo::IsUsingViewManipulate() == false
