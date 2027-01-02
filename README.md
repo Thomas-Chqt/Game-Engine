@@ -30,22 +30,23 @@ This builds the `Game-Engine` library, the `GE-Editor` application and the examp
 
 ### CMake Options
 
-| Option              | Default       | Description                                                 |
-| ------------------- | ------------- | ----------------------------------------------------------- |
-| `GE_BUILD_METAL`    | `ON` on macOS | Enable the Metal backend                                    |
-| `GE_BUILD_VULKAN`   | `ON`          | Enable the Vulkan backend                                   |
-| `GE_BUILD_TESTS`    | `OFF`         | Build the test target                                       |
-| `GE_BUILD_EXAMPLES` | `OFF`         | Build script libraries for all example subdirectories        |
-| `GE_TRACY_ENABLE`   | `ON`          | Enable Tracy instrumentation in non-Release builds           |
-| `GE_INSTALL`        | `ON`          | Enable install rules in dependencies that support them      |
+| Option              | Default       | Description                                            |
+| ------------------- | ------------- | ------------------------------------------------------ |
+| `GE_BUILD_METAL`    | `ON` on macOS | Build the Metal backend                                |
+| `GE_BUILD_VULKAN`   | `ON`          | Build the Vulkan backend                               |
+| `GE_BUILD_TESTS`    | `OFF`         | Build the test target                                  |
+| `GE_BUILD_EXAMPLES` | `OFF`         | Build script libraries for all example subdirectories  |
+| `GE_TRACY_ENABLE`   | `ON`          | Enable Tracy instrumentation in non-Release builds     |
+| `GE_INSTALL`        | `ON`          | Enable install rules in dependencies that support them |
 
-## Example Projects
+## Example Project
 
 The repository includes `examples/project1`, a sample project that demonstrates the current engine and editor workflow. It contains:
 
 - A chess-set scene with imported meshes, textures, lighting, and camera setup
 - A set of inputs and their mappers
 - A Player controller script attached to the player entity
+- Reusable scenes, including a `player` scene that can be dropped into the viewport
 
 Run the editor from the repository root so the project resource paths resolve:
 
@@ -55,11 +56,16 @@ Run the editor from the repository root so the project resource paths resolve:
 
 For multi-configuration generators, use the executable in the chosen configuration directory (for example, `build/editor/Release/GE-Editor.exe` on Windows).
 
-`bistro` contains a larger scene. Its model is **not included**: the project references `examples/bistro/resources/bistro.glb`, which is ignored by Git. Supply the matching model before opening `examples/bistro/bistro.geproj`.
+<p float="left">
+  <img src="properties.webp" width="49%" alt="image showing project properties window with input settings"></img>
+  <img src="video2.webp" width="49%" alt="video show scene usage as root, player scene insersion and multi selection"></img>
+</p>
+
+## Showcase
 
 <p float="left">
-  <img src="project1.webp" width="49%"></img>
-  <img src="properties.webp" width="49%"></img>
+  <img src="video1.webp" width="49%" alt="Editor demo showing scene insertion, resizing, and starting the game">
+  <img src="assets.webp" width="49%" alt="Assets panel and Asset Manager debug window">
 </p>
 
 ## Libraries Used
@@ -84,7 +90,9 @@ For multi-configuration generators, use the executable in the chosen configurati
 - [x] HDR environment lighting, skybox rendering, and ACES tone mapping
 - [x] Entity Component System and scene hierarchy
 - [x] ImGui editor with viewport, scene graph, inspector, project properties, and resource panels
-- [x] Viewport entity picking, translation and rotation gizmos, and camera orientation widget
+- [x] Viewport entity picking, transform gizmos for moving, rotating, and scaling, and a camera orientation widget
+- [x] Multi-selection with a shared world-space transform gizmo
+- [x] Create reusable scenes from selected entities and drop them into the viewport
 - [x] Runtime game mode inside the editor
 - [x] YAML project, scene, input, and component serialization
 - [x] Hot-reloadable gameplay scripts written in C++
